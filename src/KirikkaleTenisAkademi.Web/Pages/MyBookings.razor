@@ -1,452 +1,139 @@
-﻿@page "/my-bookings"
-@using KirikkaleTenisAkademi.Web.Models
-@using System.Globalization
-@using KirikkaleTenisAkademi.Web.Shared.Components
-@using MudBlazor
-@inject HttpClient HttpClient
+@page "/my-bookings"
+@attribute [Authorize(Roles = "Student")]
+@inject HttpClient Http
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
-@inject NavigationManager NavigationManager
+@inject CreditState Credits
 
-<MudContainer MaxWidth="MaxWidth.Large" Class="mb-16 page-container">
+<div class="page page-narrow">
+    <PageHeader Title="Derslerim" Subtitle="Planlı ve geçmiş derslerin.">
+        <Actions>
+            <MudButton Href="/coaches" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add">Ders al</MudButton>
+        </Actions>
+    </PageHeader>
 
-    <div class="d-flex justify-space-between align-center mb-6 mobile-header">
-        <div>
-            <MudText Typo="Typo.h4" Color="Color.Primary" Style="font-weight:800;" Class="page-title">Ders Takvimim</MudText>
-            <MudText Typo="Typo.body2" Class="text-muted page-subtitle">Yaklaşan derslerini yönet veya yeni bir ders planla.</MudText>
-        </div>
-
-        <MudButtonGroup Color="Color.Primary" Variant="Variant.Outlined" Class="view-toggle">
-            <MudButton Variant="@(_isCalendarView ? Variant.Filled : Variant.Outlined)" OnClick="@(() => _isCalendarView = true)">Takvim</MudButton>
-            <MudButton Variant="@(!_isCalendarView ? Variant.Filled : Variant.Outlined)" OnClick="@(() => _isCalendarView = false)">Liste</MudButton>
-        </MudButtonGroup>
-    </div>
-
-    @if (_loading)
-    {
-    <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
-    }
-    else
-    {
-    @if (_isCalendarView)
-    {
-    <MudPaper Elevation="3" Class="pa-4 rounded-xl">
-        <div class="d-flex justify-space-between align-center mb-4">
-            <MudIconButton Icon="@Icons.Material.Filled.ChevronLeft" OnClick="PrevMonth" />
-            <MudText Typo="Typo.h5" Style="font-weight:bold;" Class="calendar-month-title">
-                @_currentMonth.ToString("MMMM yyyy", new CultureInfo("tr-TR"))
-            </MudText>
-            <MudIconButton Icon="@Icons.Material.Filled.ChevronRight" OnClick="NextMonth" />
-        </div>
-
-        <div class="calendar-grid">
-            <div class="day-name">Pzt</div>
-            <div class="day-name">Sal</div>
-            <div class="day-name">Çar</div>
-            <div class="day-name">Per</div>
-            <div class="day-name">Cum</div>
-            <div class="day-name">Cmt</div>
-            <div class="day-name">Paz</div>
-
-            @for (int i = 0; i < _offsetDays; i++)
-            {
-            <div class="calendar-cell empty"></div>
-            }
-
-            @for (int day = 1; day <= _daysInMonth; day++)
-            {
-            var date = new DateTime(_currentMonth.Year, _currentMonth.Month, day);
-            var dailyBookings = GetActiveBookingsForDate(date);
-            var isToday = date.Date == DateTime.Now.Date;
-            var isSelected = _selectedDate.Date == date.Date; // Seçili gün mü?
-            var hasBooking = dailyBookings.Any();
-
-            <div class="calendar-cell @(isToday ? "today" : "") @(isSelected ? "selected-day" : "")"
-                 @onclick="@(() => OnDateClick(date))">
-
-                <span class="day-number">@day</span>
-
-                <div class="events-container d-none d-md-flex">
-                    @foreach (var booking in dailyBookings)
-                    {
-                    bool isGroup = booking.LessonType == "Group";
-                    <div class="event-chip @(isGroup ? "group-lesson" : "private-lesson")"
-                         @onclick="@((e) => OnBookingClick(booking))" @onclick:stopPropagation="true">
-                        <div class="d-flex justify-center align-center gap-1">
-                            <MudIcon Icon="@(isGroup ? Icons.Material.Filled.Groups : Icons.Material.Filled.Person)" Size="Size.Small" Style="font-size:12px;"/>
-                            <span>@booking.StartTime.ToString("HH:mm")</span>
-                        </div>
-                        <div style="font-size: 0.7rem;">@booking.CoachName.Split(' ')[0]</div>
-                    </div>
-                    }
-                </div>
-
-                <div class="dots-container d-flex d-md-none justify-center mt-1 gap-1">
-                    @foreach (var booking in dailyBookings.Take(3)) // En fazla 3 nokta göster
-                    {
-                    bool isGroup = booking.LessonType == "Group";
-                    <div class="event-dot @(isGroup ? "dot-blue" : "dot-green")"></div>
-                    }
-                    @if(dailyBookings.Count > 3) { <div class="event-dot dot-gray">+</div> }
-                </div>
-            </div>
-            }
-        </div>
-    </MudPaper>
-
-    @if (_selectedDateBookings.Any())
-    {
-    <MudPaper Class="mt-4 pa-4 rounded-xl selected-day-details animate-in-up" Elevation="4">
-        <div class="d-flex align-center gap-2 mb-3">
-            <MudIcon Icon="@Icons.Material.Filled.Event" Color="Color.Primary" />
-            <MudText Typo="Typo.h6" Style="font-weight:bold;">
-                @_selectedDate.ToString("d MMMM dddd", new CultureInfo("tr-TR"))
-            </MudText>
-        </div>
-
-        <div class="d-flex flex-column gap-3">
-            @foreach (var booking in _selectedDateBookings)
-            {
-            bool isGroup = booking.LessonType == "Group";
-            <MudPaper Class="pa-3 d-flex justify-space-between align-center cursor-pointer hover-scale"
-                      Elevation="0" Style="background-color: #F5F5F5; border-radius: 12px;"
-                      @onclick="@(() => OnBookingClick(booking))">
-
-                <div class="d-flex align-center gap-3">
-                    <div class="avatar-circle @(isGroup ? "bg-info" : "bg-success")">
-                        <MudIcon Icon="@(isGroup ? Icons.Material.Filled.Groups : Icons.Material.Filled.Person)" Style="color:white;" />
-                    </div>
-                    <div>
-                        <MudText Typo="Typo.subtitle2" Style="font-weight:bold;">@booking.StartTime.ToString("HH:mm") - @booking.EndTime.ToString("HH:mm")</MudText>
-                        <MudText Typo="Typo.caption">@booking.CoachName</MudText>
-                    </div>
-                </div>
-
-                <MudIcon Icon="@Icons.Material.Filled.ChevronRight" Color="Color.Default" />
-            </MudPaper>
-            }
-        </div>
-    </MudPaper>
-    }
-
-    <div class="d-flex justify-center mt-6">
-        <MudButton Variant="Variant.Filled"
-                   Color="Color.Secondary"
-                   Size="Size.Large"
-                   StartIcon="@Icons.Material.Filled.Add"
-                   OnClick="OpenCoachSelection"
-                   Class="rounded-pill px-8 fw-bold w-100-mobile"
-                   Style="color: #1B5E20;">
-            Hemen Ders Planla
-        </MudButton>
-    </div>
-    }
-    else
-    {
-    <MudHidden Breakpoint="Breakpoint.SmAndDown" Invert="true">
-        <div class="d-flex flex-column gap-3">
-            @foreach(var item in _bookings.Where(b => b.Status != "Cancelled"))
-            {
-            <MudPaper Class="pa-4 rounded-xl" Elevation="2">
-                <div class="d-flex justify-space-between mb-2">
-                    <MudChip T="string" Color="@(item.LessonType=="Group"?Color.Info:Color.Primary)" Size="Size.Small" Variant="Variant.Outlined">
-                        @(item.LessonType=="Group"?"Grup":"Özel")
-                    </MudChip>
-                    <MudChip T="string" Color="Color.Success" Size="Size.Small">Onaylandı</MudChip>
-                </div>
-                <MudText Typo="Typo.h6" Style="font-weight:bold;">@item.CoachName</MudText>
-                <MudText Typo="Typo.body2" Class="mb-3">
-                    <MudIcon Icon="@Icons.Material.Filled.CalendarToday" Size="Size.Small" Class="mr-1" style="vertical-align:text-bottom"/>
-                    @item.StartTime.ToString("dd.MM.yyyy HH:mm")
-                </MudText>
-
-                @if (item.StartTime > DateTime.Now.AddHours(12))
+    <MudTabs Class="mb-4">
+        <MudTabPanel Text="@($"Yaklaşan ({_upcoming.Count})")">
+            <div class="card card-pad-0 mt-4">
+                @if (_loading)
                 {
-                <MudButton Variant="Variant.Outlined" Color="Color.Error" FullWidth="true" OnClick="@(() => CancelLesson(item.Id))">İptal Et</MudButton>
+                    <div class="pa-6"><MudProgressLinear Indeterminate="true" Color="Color.Primary" /></div>
+                }
+                else if (!_upcoming.Any())
+                {
+                    <EmptyState Icon="@Icons.Material.Outlined.EventAvailable" Title="Planlı dersin yok" Text="Eğitmenini seçip uygun bir saat ayırabilirsin.">
+                        <MudButton Href="/coaches" Variant="Variant.Outlined" Color="Color.Primary">Eğitmen seç</MudButton>
+                    </EmptyState>
                 }
                 else
                 {
-                <MudText Typo="Typo.caption" Color="Color.Warning">İptal süresi doldu</MudText>
+                    <div class="list">
+                        @foreach (var b in _upcoming)
+                        {
+                            var booking = b;
+                            <LessonRow Booking="booking">
+                                @if (CanCancel(booking))
+                                {
+                                    <MudButton Variant="Variant.Text" Color="Color.Error" Size="Size.Small" Disabled="_busy" OnClick="@(() => Cancel(booking))">İptal et</MudButton>
+                                }
+                                else
+                                {
+                                    <MudTooltip Text="@($"Derse {MinHoursBefore} saatten az kaldığı için iptal edilemez")">
+                                        <MudIcon Icon="@Icons.Material.Outlined.Lock" Size="Size.Small" Color="Color.Default" />
+                                    </MudTooltip>
+                                }
+                            </LessonRow>
+                        }
+                    </div>
                 }
-            </MudPaper>
-            }
-        </div>
-    </MudHidden>
-
-    <MudHidden Breakpoint="Breakpoint.MdAndUp" Invert="true">
-        <MudTable Items="@_bookings.Where(b => b.Status != "Cancelled")" Hover="true" Striped="true" Elevation="3" Class="rounded-lg">
-            <HeaderContent>
-                <MudTh>Tür</MudTh> <MudTh>Eğitmen</MudTh>
-                <MudTh>Tarih</MudTh>
-                <MudTh>Saat</MudTh>
-                <MudTh>Durum</MudTh>
-                <MudTh>İşlemler</MudTh>
-            </HeaderContent>
-            <RowTemplate>
-                <MudTd>
-                    @if (context.LessonType == "Group")
-                    {
-                    <MudChip T="string" Color="Color.Info" Size="Size.Small" Icon="@Icons.Material.Filled.Groups">Grup</MudChip>
-                    }
-                    else
-                    {
-                    <MudChip T="string" Color="Color.Primary" Size="Size.Small" Icon="@Icons.Material.Filled.Person">Özel</MudChip>
-                    }
-                </MudTd>
-                <MudTd>@context.CoachName</MudTd>
-                <MudTd>@context.StartTime.ToString("dd.MM.yyyy dddd", new CultureInfo("tr-TR"))</MudTd>
-                <MudTd>@context.StartTime.ToString("HH:mm") - @context.EndTime.ToString("HH:mm")</MudTd>
-                <MudTd><MudChip T="string" Color="Color.Success" Size="Size.Small">Onaylandı</MudChip></MudTd>
-                <MudTd>
-                    @if (context.StartTime > DateTime.Now.AddHours(12))
-                    {
-                    <MudButton Variant="Variant.Outlined" Color="Color.Error" Size="Size.Small" OnClick="@(() => CancelLesson(context.Id))">İptal</MudButton>
-                    }
-                    else
-                    {
-                    <MudTooltip Text="Dese 12 saatten az kaldığı için iptal edilemez.">
-                        <div class="d-flex align-center gap-1" style="color:#FF9800; cursor: help;">
-                            <MudIcon Icon="@Icons.Material.Filled.LockClock" Size="Size.Small" />
-                            <MudText Typo="Typo.caption">Süre Doldu</MudText>
-                        </div>
-                    </MudTooltip>
-                    }
-                </MudTd>
-            </RowTemplate>
-        </MudTable>
-    </MudHidden>
-    }
-    }
-</MudContainer>
-
-<style>
-    /* --- GENEL AYARLAR --- */
-    .page-container { margin-top: 120px; }
-
-    /* Takvim Grid */
-    .calendar-grid {
-        display: grid;
-        grid-template-columns: repeat(7, 1fr);
-        gap: 8px;
-        margin-top: 1rem;
-    }
-    .day-name { text-align: center; font-weight: bold; color: #616161; padding: 8px; }
-
-    .calendar-cell {
-        min-height: 100px;
-        border: 1px solid #e0e0e0;
-        border-radius: 12px;
-        padding: 8px;
-        background-color: white;
-        transition: all 0.2s;
-        display: flex;
-        flex-direction: column;
-        cursor: pointer;
-    }
-
-    .calendar-cell:hover { background-color: #F1F8E9; }
-    .calendar-cell.today { border: 2px solid #2E7D32; background-color: #FAFAFA; }
-    .calendar-cell.selected-day { border: 2px solid #76FF03; background-color: #F1F8E9; box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
-    .calendar-cell.empty { background-color: transparent; border: none; cursor: default; }
-    .day-number { font-weight: bold; color: #424242; font-size: 1rem; margin-bottom: 4px; }
-
-    /* MASAÜSTÜ ETKİNLİK KUTULARI */
-    .events-container {
-        display: flex; flex-direction: column; gap: 4px; flex-grow: 1;
-    }
-    .event-chip {
-        padding: 4px 6px; border-radius: 4px; font-size: 0.75rem; color: white;
-        text-align: center; line-height: 1.2; cursor: pointer; transition: transform 0.1s;
-    }
-    .event-chip:hover { transform: scale(1.05); filter: brightness(1.1); }
-    .private-lesson { background-color: #2E7D32; }
-    .group-lesson { background-color: #0288D1; }
-
-    /* MOBİL NOKTALAR (DOTS) */
-    .event-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
-    .dot-green { background-color: #2E7D32; }
-    .dot-blue { background-color: #0288D1; }
-    .dot-gray { background-color: #9E9E9E; width: auto; font-size: 10px; line-height: 8px; }
-
-    /* SEÇİLİ GÜN DETAYLARI */
-    .avatar-circle { width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
-    .bg-success { background-color: #2E7D32; }
-    .bg-info { background-color: #0288D1; }
-    .hover-scale:hover { transform: translateX(5px); transition: transform 0.2s; }
-    .animate-in-up { animation: fadeInUp 0.4s ease-out forwards; }
-    @@keyframes fadeInUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
-
-    /* --- 🔥 MOBİL UYUMLULUK (CRITICAL) 🔥 --- */
-    /* --- 🔥 MOBİL UYUMLULUK (DÜZELTİLDİ - V2) 🔥 --- */
-    @@media (max-width: 960px) {
-    .page-container { margin-top: 80px !important; }
-
-    .page-title { font-size: 1.5rem !important; text-align: center; }
-    .page-subtitle { font-size: 0.85rem !important; text-align: center; }
-
-    /* Başlık Alanı Düzeni */
-    .mobile-header {
-        flex-direction: column;
-        align-items: center; /* Yazıları ortala */
-        gap: 1.5rem; /* Yazı ile buton arasına boşluk */
-    }
-
-    /* BUTON GRUBU DÜZENİ (Burayı düzelttik) */
-    .view-toggle {
-        width: 100% !important;
-        display: flex;
-        box-shadow: 0 4px 10px rgba(0,0,0,0.05); /* Hafif gölge ekledik */
-    }
-
-    /* Butonların her biri %50 yer kaplasın */
-    .view-toggle .mud-button-root {
-        flex: 1;
-        width: 50%;
-        padding: 10px 0; /* Mobilde parmakla basması kolay olsun */
-    }
-
-    /* Takvim Hücreleri */
-    .calendar-grid { gap: 4px; }
-    .calendar-cell {
-        min-height: 60px;
-        padding: 4px;
-        border-radius: 8px;
-    }
-    .day-name { font-size: 0.8rem; padding: 4px; }
-    .day-number { font-size: 0.9rem; text-align: center; display: block; width: 100%; }
-
-    /* Alt Buton */
-    .w-100-mobile { width: 100% !important; }
-    }
-</style>
+            </div>
+            <div class="note mt-4">
+                <MudIcon Icon="@Icons.Material.Outlined.Info" />
+                <div>İptal, ders saatine en az @MinHoursBefore saat kala yapılabilir ve krediniz iade edilir. Daha geç durumlar için eğitmeninizle iletişime geçin.</div>
+            </div>
+        </MudTabPanel>
+        <MudTabPanel Text="@($"Geçmiş ({_past.Count})")">
+            <div class="card card-pad-0 mt-4">
+                @if (!_past.Any())
+                {
+                    <EmptyState Icon="@Icons.Material.Outlined.History" Title="Geçmiş dersin yok" />
+                }
+                else
+                {
+                    <div class="list">
+                        @foreach (var b in _past)
+                        {
+                            <LessonRow Booking="b" />
+                        }
+                    </div>
+                }
+            </div>
+        </MudTabPanel>
+    </MudTabs>
+</div>
 
 @code {
-private bool _loading = true;
-private bool _isCalendarView = true;
-private List<MyBookingDto> _bookings = new();
-private List<MyBookingDto> _selectedDateBookings = new(); // Seçilen günün dersleri
-private DateTime _selectedDate = DateTime.Now; // Seçilen gün
+    private const int MinHoursBefore = 12;
 
-private List<CoachSelectDto> _coaches = new();
+    private bool _loading = true;
+    private bool _busy;
+    private List<MyBookingDto> _upcoming = new();
+    private List<MyBookingDto> _past = new();
 
-private DateTime _currentMonth = DateTime.Now;
-private int _daysInMonth;
-private int _offsetDays;
+    protected override async Task OnInitializedAsync() => await Load();
 
-protected override async Task OnInitializedAsync()
-{
-UpdateCalendarInfo();
-await LoadData();
-// Sayfa ilk açıldığında bugünün derslerini seç
-OnDateClick(DateTime.Now);
-}
+    private async Task Load()
+    {
+        try
+        {
+            var all = await Http.GetFromJsonAsync<List<MyBookingDto>>("api/Lesson/my-bookings") ?? new();
+            var active = all.Where(b => b.Status != "Cancelled").ToList();
+            _upcoming = active.Where(b => b.StartTime >= DateTime.UtcNow).OrderBy(b => b.StartTime).ToList();
+            _past = active.Where(b => b.StartTime < DateTime.UtcNow).OrderByDescending(b => b.StartTime).ToList();
+        }
+        catch
+        {
+            Snackbar.Add("Dersler yüklenemedi.", Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
 
-private void UpdateCalendarInfo()
-{
-_daysInMonth = DateTime.DaysInMonth(_currentMonth.Year, _currentMonth.Month);
-var firstDay = new DateTime(_currentMonth.Year, _currentMonth.Month, 1);
-int dayOfWeek = (int)firstDay.DayOfWeek;
-_offsetDays = dayOfWeek == 0 ? 6 : dayOfWeek - 1;
-}
+    private static bool CanCancel(MyBookingDto b) => b.StartTime >= DateTime.UtcNow.AddHours(MinHoursBefore);
 
-private void NextMonth() { _currentMonth = _currentMonth.AddMonths(1); UpdateCalendarInfo(); }
-private void PrevMonth() { _currentMonth = _currentMonth.AddMonths(-1); UpdateCalendarInfo(); }
+    private async Task Cancel(MyBookingDto booking)
+    {
+        var start = AcademyClock.ToLocal(booking.StartTime);
+        var confirm = await DialogService.ShowMessageBox(
+            "Dersi iptal et",
+            $"{Tr.LongDate(start)} {start:HH:mm} dersini iptal etmek istiyor musunuz? Krediniz iade edilir.",
+            yesText: "Dersi iptal et", cancelText: "Vazgeç");
+        if (confirm != true) return;
 
-private async Task LoadData()
-{
-try
-{
-_loading = true;
-var result = await HttpClient.GetFromJsonAsync<List<MyBookingDto>>("api/Lesson/my-bookings");
-
-if(result != null)
-{
-_bookings = result.Select(b => {
-b.StartTime = b.StartTime.ToLocalTime();
-b.EndTime = b.EndTime.ToLocalTime();
-return b;
-}).ToList();
-}
-
-_coaches = await HttpClient.GetFromJsonAsync<List<CoachSelectDto>>("api/Coach/select-list");
-}
-catch(Exception) { Snackbar.Add("Veriler yüklenirken hata oluştu.", Severity.Error); }
-finally { _loading = false; }
-}
-
-private List<MyBookingDto> GetActiveBookingsForDate(DateTime date)
-{
-return _bookings
-.Where(b => b.StartTime.Date == date.Date && b.Status != "Cancelled")
-.OrderBy(b => b.StartTime)
-.ToList();
-}
-
-// Takvimde bir güne tıklayınca (Mobil & Desktop)
-private void OnDateClick(DateTime date)
-{
-_selectedDate = date;
-_selectedDateBookings = GetActiveBookingsForDate(date);
-}
-
-// Ders detayına tıklayınca
-private async Task OnBookingClick(MyBookingDto booking)
-{
-var parameters = new DialogParameters();
-parameters.Add("Booking", booking);
-
-var dialog = await DialogService.ShowAsync<BookingDetailDialog>("Ders Detayı", parameters);
-var result = await dialog.Result;
-
-if (!result.Canceled && (bool)result.Data == true)
-{
-await CancelLesson(booking.Id);
-}
-}
-
-private async Task OpenCoachSelection()
-{
-var parameters = new DialogParameters();
-parameters.Add("Coaches", _coaches);
-var dialog = await DialogService.ShowAsync<CoachSelectionDialog>("Eğitmen Seç", parameters);
-var result = await dialog.Result;
-
-if (!result.Canceled)
-{
-int coachId = (int)result.Data;
-NavigationManager.NavigateTo($"/booking/{coachId}");
-}
-}
-
-private async Task CancelLesson(int bookingId)
-{
-bool? confirm = await DialogService.ShowMessageBox(
-"Onay",
-"Dersi iptal etmek istediğinize emin misiniz?\n(Dersin başlamasına 12 saatten az kaldıysa iptal işlemi gerçekleşmeyecektir.)",
-yesText: "Evet", cancelText: "Hayır");
-
-if (confirm == true)
-{
-try
-{
-var response = await HttpClient.PutAsync($"api/Lesson/cancel-my-booking/{bookingId}", null);
-if (response.IsSuccessStatusCode)
-{
-Snackbar.Add("Ders başarıyla iptal edildi.", Severity.Success);
-await LoadData();
-// Listeyi yenilemek için seçili günü tekrar tetikle
-OnDateClick(_selectedDate);
-}
-else
-{
-var errorMsg = await response.Content.ReadAsStringAsync();
-if(string.IsNullOrEmpty(errorMsg) || errorMsg.Contains("{")) errorMsg = "İptal işlemi başarısız.";
-Snackbar.Add(errorMsg, Severity.Error);
-}
-}
-catch { Snackbar.Add("Sunucu hatası.", Severity.Error); }
-}
-}
-
-public class CoachSelectDto { public int Id { get; set; } public string FullName { get; set; } = string.Empty; }
+        _busy = true;
+        try
+        {
+            var response = await Http.PutAsync($"api/Lesson/cancel-my-booking/{booking.Id}?type={booking.LessonType}", null);
+            if (response.IsSuccessStatusCode)
+            {
+                Snackbar.Add(await response.ReadMessageAsync("Ders iptal edildi."), Severity.Success);
+                await Load();
+                await Credits.RefreshAsync();
+            }
+            else
+            {
+                Snackbar.Add(await response.ReadErrorAsync(), Severity.Error);
+            }
+        }
+        catch
+        {
+            Snackbar.Add("Sunucuya ulaşılamadı.", Severity.Error);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
 }

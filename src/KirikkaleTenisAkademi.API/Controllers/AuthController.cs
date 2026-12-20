@@ -1,4 +1,4 @@
-﻿using System.IdentityModel.Tokens.Jwt;
+using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
 using KirikkaleTenisAkademi.Application.Interfaces; // E-posta servisi için
@@ -41,92 +41,144 @@ namespace KirikkaleTenisAkademi.API.Controllers
         [HttpPost("register")]
         public async Task<IActionResult> Register(RegisterRequest request)
         {
-            // 1. Validasyonlar
-            if (await _context.Users.AnyAsync(u => u.UserName == request.UserName))
-                return BadRequest("Bu kullanıcı adı zaten alınmış.");
+            const string sentMessage = "Kayıt başarılı! Lütfen e-posta adresinize gelen bağlantıya tıklayarak hesabınızı doğrulayın.";
+            const string notSentMessage = "Kaydınız oluşturuldu ancak doğrulama e-postası şu an gönderilemedi. Giriş ekranındaki \"Doğrulama e-postasını yeniden gönder\" seçeneğini kullanabilirsiniz.";
 
-            if (await _context.Users.AnyAsync(u => u.Email == request.Email))
-                return BadRequest("Bu e-posta adresi zaten kullanılıyor.");
+            // Telefon klavyeleri e-postanın sonuna boşluk ekleyebiliyor; baştaki/sondaki boşluklar atılır.
+            var email = (request.Email ?? "").Trim();
+            var firstName = (request.FirstName ?? "").Trim();
+            var lastName = (request.LastName ?? "").Trim();
+            var tckn = (request.TCKN ?? "").Trim();
+            var phone = (request.PhoneNumber ?? "").Trim();
 
-            // 2. Kullanıcı Nesnesini Hazırla
-            var newUserId = Guid.NewGuid().ToString();
-            
+            if (firstName.Length == 0 || lastName.Length == 0) return BadRequest("Ad ve soyad zorunludur.");
+            if (!new System.ComponentModel.DataAnnotations.EmailAddressAttribute().IsValid(email) || email.Contains(' '))
+                return BadRequest("Geçerli bir e-posta adresi giriniz.");
+            if (string.IsNullOrEmpty(request.Password) || request.Password.Length < 6)
+                return BadRequest("Şifre en az 6 karakter olmalıdır.");
+            if (tckn.Length != 11 || !tckn.All(char.IsDigit)) return BadRequest("T.C. kimlik numarası 11 haneli olmalıdır.");
+            if (phone.Length == 0) return BadRequest("Telefon numarası zorunludur.");
+            if (request.BirthDate == default || request.BirthDate > DateTime.UtcNow)
+                return BadRequest("Geçerli bir doğum tarihi giriniz.");
+
+            var existing = await _userManager.FindByEmailAsync(email);
+            if (existing != null)
+            {
+                if (existing.EmailConfirmed)
+                    return BadRequest("Bu e-posta adresiyle zaten bir hesap var. Giriş yapabilir ya da şifrenizi sıfırlayabilirsiniz.");
+
+                // Daha önce kayıt başlatılmış ama e-posta doğrulanmamış: kişi takılı kalmasın,
+                // bilgileri güncelleyip doğrulama bağlantısını yeniden gönderiyoruz.
+                existing.FirstName = firstName;
+                existing.LastName = lastName;
+                existing.TCKN = tckn;
+                existing.PhoneNumber = phone;
+                existing.BirthDate = request.BirthDate;
+                existing.PasswordHash = _userManager.PasswordHasher.HashPassword(existing, request.Password);
+                existing.SecurityStamp = Guid.NewGuid().ToString();
+                var update = await _userManager.UpdateAsync(existing);
+                if (!update.Succeeded) return BadRequest(DescribeErrors(update));
+
+                return Ok(new { message = await TrySendConfirmationEmailAsync(existing) ? sentMessage : notSentMessage });
+            }
+
             var user = new AppUser
             {
-                Id = newUserId, 
-                UserName = request.UserName,
-                NormalizedUserName = request.UserName.ToUpperInvariant(), 
-                Email = request.Email,
-                NormalizedEmail = request.Email.ToUpperInvariant(),
-                FirstName = request.FirstName,
-                LastName = request.LastName,
-                TCKN = request.TCKN,
-                PhoneNumber = request.PhoneNumber,
+                // Kullanıcı adı ayrıca sorulmaz; e-posta adresi kullanılır (her zaman benzersizdir).
+                UserName = email,
+                Email = email,
+                FirstName = firstName,
+                LastName = lastName,
+                TCKN = tckn,
+                PhoneNumber = phone,
                 BirthDate = request.BirthDate,
                 LessonCredits = 0,
                 GroupCredits = 0,
-                EmailConfirmed = false, // Mail onayı bekleniyor
-                SecurityStamp = Guid.NewGuid().ToString(),
-                ConcurrencyStamp = Guid.NewGuid().ToString(),
+                EmailConfirmed = false,
                 Level = Domain.Enums.TennisLevel.Beginner,
                 RegistrationDate = DateTime.UtcNow
             };
 
-            // 3. Şifreyi Hash'le
-            var passwordHasher = new PasswordHasher<AppUser>();
-            user.PasswordHash = passwordHasher.HashPassword(user, request.Password);
+            var created = await _userManager.CreateAsync(user, request.Password);
+            if (!created.Succeeded) return BadRequest(DescribeErrors(created));
 
-            using var transaction = await _context.Database.BeginTransactionAsync();
+            var roleResult = await _userManager.AddToRoleAsync(user, "Student");
+            if (!roleResult.Succeeded)
+            {
+                // Rolsüz hesap bırakmayalım.
+                await _userManager.DeleteAsync(user);
+                return StatusCode(500, "Kayıt tamamlanamadı. Lütfen daha sonra tekrar deneyin.");
+            }
+
+            return Ok(new { message = await TrySendConfirmationEmailAsync(user) ? sentMessage : notSentMessage });
+        }
+
+        private static string DescribeErrors(IdentityResult result)
+        {
+            var messages = result.Errors.Select(e => e.Code switch
+            {
+                "DuplicateEmail" or "DuplicateUserName" => "Bu e-posta adresiyle zaten bir hesap var.",
+                "InvalidEmail" => "Geçerli bir e-posta adresi giriniz.",
+                "PasswordTooShort" => "Şifre en az 6 karakter olmalıdır.",
+                _ => e.Description
+            }).Distinct();
+            return string.Join(" ", messages);
+        }
+
+        // Bağlantılardaki token URL'de bozulmasın diye Base64Url olarak taşınır.
+        private static string EncodeToken(string token) =>
+            Microsoft.AspNetCore.WebUtilities.WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(token));
+
+        private static string DecodeToken(string token)
+        {
             try
             {
-                // A. Kullanıcıyı ekle
-                _context.Users.Add(user);
-                
-                // B. Rolü bağla
-                var studentRole = await _context.Roles.FirstOrDefaultAsync(r => r.Name == "Student");
-                if (studentRole != null)
-                {
-                    _context.UserRoles.Add(new IdentityUserRole<string>
-                    {
-                        UserId = newUserId, 
-                        RoleId = studentRole.Id
-                    });
-                }
-
-                await _context.SaveChangesAsync();
-                await transaction.CommitAsync();
-
-                // ============================================================
-                // 📧 4. TOKEN ÜRET VE MAİL GÖNDER
-                // ============================================================
-                // Not: user objesi Tracking modunda olmadığı için UserManager ile tekrar çekiyoruz (Token üretimi için şart)
-                var createdUser = await _userManager.FindByIdAsync(newUserId);
-                if (createdUser != null)
-                {
-                    var token = await _userManager.GenerateEmailConfirmationTokenAsync(createdUser);
-                    var encodedToken = WebUtility.UrlEncode(token);
-
-                    // Frontend URL'ini buraya yaz (Kendi portuna göre ayarla)
-                    var frontendUrl = AppConstants.WebBaseUrl;
-                    var confirmationLink = $"{frontendUrl}/confirm-email-page?userId={createdUser.Id}&token={encodedToken}";
-                    
-                    var subject = "Kırıkkale Tenis Akademi - Hesap Onayı";
-                    var body = $@"
-                        <h3>Aramıza Hoşgeldin {createdUser.FirstName}! 🎾</h3>
-                        <p>Hesabını aktifleştirmek için lütfen aşağıdaki butona tıkla:</p>
-                        <a href='{confirmationLink}' style='background-color:#2E7D32; color:white; padding:10px 20px; text-decoration:none; border-radius:5px;'>Hesabımı Doğrula</a>
-                        <p>Link çalışmıyorsa: {confirmationLink}</p>";
-
-                    await _emailService.SendEmailAsync(createdUser.Email, subject, body);
-                }
-                // ============================================================
-
-                return Ok(new { message = "Kayıt başarılı! Lütfen e-posta adresinize gelen linke tıklayarak hesabınızı doğrulayın." });
+                var decoded = Encoding.UTF8.GetString(Microsoft.AspNetCore.WebUtilities.WebEncoders.Base64UrlDecode(token));
+                // Geçerli bir Identity token'ı yazdırılabilir Base64 metnidir; değilse eski biçimli bağlantıdır.
+                if (decoded.Length > 0 && decoded.All(c => c < 128 && !char.IsControl(c))) return decoded;
             }
-            catch (Exception ex)
+            catch (FormatException) { }
+            return token.Replace(" ", "+");
+        }
+
+        // --- DOĞRULAMA E-POSTASINI YENİDEN GÖNDER ---
+        [HttpPost("resend-confirmation")]
+        public async Task<IActionResult> ResendConfirmation([FromBody] ForgotPasswordRequest model)
+        {
+            const string genericMessage = "Bu e-posta adresi kayıtlıysa ve henüz doğrulanmadıysa yeni bir doğrulama bağlantısı gönderildi.";
+            if (string.IsNullOrWhiteSpace(model.Email)) return BadRequest("Lütfen e-posta adresinizi giriniz.");
+
+            var user = await _userManager.FindByEmailAsync(model.Email.Trim());
+            if (user != null && !user.EmailConfirmed)
             {
-                await transaction.RollbackAsync();
-                return StatusCode(500, new { message = "Kayıt hatası.", error = ex.InnerException?.Message ?? ex.Message });
+                if (!await TrySendConfirmationEmailAsync(user))
+                    return StatusCode(503, "E-posta şu an gönderilemiyor. Lütfen daha sonra tekrar deneyin.");
+            }
+            return Ok(new { message = genericMessage });
+        }
+
+        private async Task<bool> TrySendConfirmationEmailAsync(AppUser user)
+        {
+            try
+            {
+                var token = await _userManager.GenerateEmailConfirmationTokenAsync(user);
+                var encodedToken = EncodeToken(token);
+                var confirmationLink = $"{AppConstants.WebBaseUrl}/confirm-email-page?userId={user.Id}&token={encodedToken}";
+
+                var subject = "Winner Tenis - Hesap Onayı";
+                var body = $@"
+                    <h3>Aramıza hoş geldin {WebUtility.HtmlEncode(user.FirstName)}!</h3>
+                    <p>Hesabını aktifleştirmek için lütfen aşağıdaki butona tıkla:</p>
+                    <a href='{confirmationLink}' style='background-color:#14532D; color:white; padding:10px 20px; text-decoration:none; border-radius:8px;'>Hesabımı Doğrula</a>
+                    <p>Buton çalışmıyorsa bu adresi tarayıcına yapıştır: {confirmationLink}</p>
+                    <p>Bağlantı 3 gün geçerlidir.</p>";
+
+                await _emailService.SendEmailAsync(user.Email!, subject, body);
+                return true;
+            }
+            catch (Exception)
+            {
+                return false;
             }
         }
 
@@ -140,22 +192,15 @@ namespace KirikkaleTenisAkademi.API.Controllers
             var user = await _userManager.FindByIdAsync(model.UserId);
             if (user == null) return BadRequest("Kullanıcı bulunamadı.");
 
-            // 🔥 KRİTİK DÜZELTME:
-            // URL'den gelirken '+' karakterleri bazen ' ' (boşluk) olarak gelir.
-            // Base64 tokenlarında boşluk olmaz, bu yüzden onları '+' ile değiştiriyoruz.
-            var fixedToken = model.Token.Replace(" ", "+");
+            // Bağlantıya ikinci kez tıklanırsa hata göstermeyelim.
+            if (user.EmailConfirmed)
+                return Ok(new { message = "E-posta adresiniz zaten doğrulanmış. Giriş yapabilirsiniz." });
 
-            var result = await _userManager.ConfirmEmailAsync(user, fixedToken);
-            
+            var result = await _userManager.ConfirmEmailAsync(user, DecodeToken(model.Token));
             if (result.Succeeded)
-            {
                 return Ok(new { message = "E-posta başarıyla doğrulandı! Artık giriş yapabilirsiniz." });
-            }
-            
-            // Hata detayını loglayabilir veya görebilirsin (Geliştirme aşamasında)
-            // var errors = string.Join(", ", result.Errors.Select(e => e.Description));
-            
-            return BadRequest("Doğrulama başarısız. Token süresi dolmuş veya link bozuk olabilir.");
+
+            return BadRequest("Doğrulama başarısız. Bağlantının süresi dolmuş olabilir; giriş ekranından yeni doğrulama e-postası isteyebilirsiniz.");
         }
 
         // --- LOGIN (GİRİŞ YAP) ---
@@ -163,16 +208,15 @@ namespace KirikkaleTenisAkademi.API.Controllers
         public async Task<IActionResult> Login(LoginRequest request)
         {
             // Kullanıcıyı bul
-            var user = await _userManager.FindByEmailAsync(request.Email);
-            if (user == null) return Unauthorized(new { message = "Hatalı email veya şifre." });
+            var user = await _userManager.FindByEmailAsync((request.Email ?? "").Trim());
+            if (user == null) return Unauthorized(new { message = "E-posta ya da şifre hatalı." });
 
-            // 🛑 MAİL ONAYI KONTROLÜ
-            if (!await _userManager.IsEmailConfirmedAsync(user))
-                return Unauthorized(new { message = "Giriş yapmadan önce e-posta adresinizi doğrulamanız gerekmektedir." });
-
-            // Şifre kontrolü
+            // Önce şifre: hesabın doğrulanıp doğrulanmadığı yalnızca doğru şifreyi bilene söylenir.
             if (!await _userManager.CheckPasswordAsync(user, request.Password))
-                return Unauthorized(new { message = "Hatalı email veya şifre." });
+                return Unauthorized(new { message = "E-posta ya da şifre hatalı." });
+
+            if (!await _userManager.IsEmailConfirmedAsync(user))
+                return Unauthorized(new { code = "EmailNotConfirmed", message = "Giriş yapmadan önce e-posta adresinizi doğrulamanız gerekiyor." });
 
             // Rolleri al
             var userRoles = await _userManager.GetRolesAsync(user);
@@ -290,30 +334,37 @@ namespace KirikkaleTenisAkademi.API.Controllers
             if (string.IsNullOrEmpty(model.Email))
                 return BadRequest("Lütfen e-posta adresinizi giriniz.");
 
-            var user = await _userManager.FindByEmailAsync(model.Email);
-            // Güvenlik gereği "Böyle bir kullanıcı yok" demek yerine "Eğer kayıtlıysa mail gönderildi" demek daha doğrudur
-            // ama geliştirme aşamasında kolaylık olsun diye şimdilik direkt hatayı dönüyoruz.
-            if (user == null) 
-                return BadRequest("Bu e-posta adresiyle kayıtlı bir kullanıcı bulunamadı.");
+            var user = await _userManager.FindByEmailAsync(model.Email.Trim());
+            // Hesabın var olup olmadığı dışarıya sızdırılmaz: her durumda aynı yanıt döner.
+            const string genericMessage = "Bu e-posta adresi kayıtlıysa şifre sıfırlama bağlantısı gönderildi.";
+            if (user == null)
+                return Ok(new { message = genericMessage });
 
             // Token oluştur
             var token = await _userManager.GeneratePasswordResetTokenAsync(user);
-            var encodedToken = WebUtility.UrlEncode(token);
+            var encodedToken = EncodeToken(token);
 
             // Frontend'deki Şifre Sıfırlama Sayfasının Linki
             var frontendUrl = AppConstants.WebBaseUrl; 
-            var resetLink = $"{frontendUrl}/reset-password?email={model.Email}&token={encodedToken}";
+            var resetLink = $"{frontendUrl}/reset-password?email={WebUtility.UrlEncode(user.Email)}&token={encodedToken}";
 
-            var subject = "Kırıkkale Tenis Akademi - Şifre Sıfırlama";
+            var subject = "Winner Tenis - Şifre Sıfırlama";
             var body = $@"
-                <h3>Şifreni mi unuttun? 🔒</h3>
+                <h3>Şifreni mi unuttun?</h3>
                 <p>Sorun değil, aşağıdaki linke tıklayarak yeni şifreni belirleyebilirsin:</p>
-                <a href='{resetLink}' style='background-color:#d32f2f; color:white; padding:10px 20px; text-decoration:none; border-radius:5px;'>Şifremi Sıfırla</a>
+                <a href='{resetLink}' style='background-color:#14532D; color:white; padding:10px 20px; text-decoration:none; border-radius:8px;'>Şifremi Sıfırla</a>
                 <p>Bu işlemi sen yapmadıysan, bu maili görmezden gelebilirsin.</p>";
 
-            await _emailService.SendEmailAsync(user.Email, subject, body);
+            try
+            {
+                await _emailService.SendEmailAsync(user.Email!, subject, body);
+            }
+            catch (Exception)
+            {
+                return StatusCode(503, "E-posta şu an gönderilemiyor. Lütfen daha sonra tekrar deneyin.");
+            }
 
-            return Ok(new { message = "Şifre sıfırlama bağlantısı e-posta adresinize gönderildi." });
+            return Ok(new { message = genericMessage });
         }
 
         // ==========================================
@@ -325,22 +376,28 @@ namespace KirikkaleTenisAkademi.API.Controllers
             if (string.IsNullOrEmpty(model.Email) || string.IsNullOrEmpty(model.Token) || string.IsNullOrEmpty(model.NewPassword))
                 return BadRequest("Eksik bilgi.");
 
-            var user = await _userManager.FindByEmailAsync(model.Email);
-            if (user == null) return BadRequest("Kullanıcı bulunamadı.");
+            var user = await _userManager.FindByEmailAsync(model.Email.Trim());
+            if (user == null) return BadRequest("Şifre sıfırlanamadı. Bağlantının süresi dolmuş olabilir.");
 
-            // Token ve Yeni Şifre ile sıfırlama işlemi
-            var result = await _userManager.ResetPasswordAsync(user, model.Token, model.NewPassword);
+            var result = await _userManager.ResetPasswordAsync(user, DecodeToken(model.Token), model.NewPassword);
 
             if (result.Succeeded)
             {
                 // Güvenlik damgasını güncelle (eski oturumları düşürmek için iyi bir pratiktir)
                 await _userManager.UpdateSecurityStampAsync(user);
+                // Bağlantı kişinin e-postasına gittiği için, şifresini sıfırlayan kişi adresin sahibidir.
+                if (!user.EmailConfirmed)
+                {
+                    user.EmailConfirmed = true;
+                    await _userManager.UpdateAsync(user);
+                }
                 return Ok(new { message = "Şifreniz başarıyla güncellendi! Giriş yapabilirsiniz." });
             }
 
             // Hataları döndür (Örn: Token süresi dolmuş, şifre çok basit vs.)
-            var errors = string.Join(", ", result.Errors.Select(e => e.Description));
-            return BadRequest($"Şifre sıfırlanamadı: {errors}");
+            if (result.Errors.Any(e => e.Code == "InvalidToken"))
+                return BadRequest("Bağlantının süresi dolmuş ya da bağlantı daha önce kullanılmış. Lütfen yeniden şifre sıfırlama isteyin.");
+            return BadRequest(DescribeErrors(result));
         }
     }
 

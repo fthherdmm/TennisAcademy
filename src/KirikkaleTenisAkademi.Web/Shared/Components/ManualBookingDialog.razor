@@ -1,0 +1,78 @@
+@* Eğitmenin öğrenci adına ders eklemesi. İlgili krediden 1 adet düşülür. *@
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <DialogContent>
+        <div class="note mb-4"><MudIcon Icon="@Icons.Material.Outlined.Info" /><div>@StudentName adına ders ekliyorsunuz. Seçtiğiniz türdeki krediden 1 adet düşülür.</div></div>
+        <div class="form-grid">
+            <MudDatePicker @bind-Date="_date" Label="Tarih" Variant="Variant.Outlined" MinDate="AcademyClock.Now.Date" DateFormat="dd.MM.yyyy" />
+            <div class="form-grid cols-2">
+                <MudSelect T="int" @bind-Value="_hour" Label="Başlangıç" Variant="Variant.Outlined">
+                    @for (int h = 9; h <= 21; h++)
+                    {
+                        var hour = h;
+                        <MudSelectItem Value="@hour">@hour.ToString("00"):00</MudSelectItem>
+                    }
+                </MudSelect>
+                <MudSelect T="int" @bind-Value="_duration" Label="Süre" Variant="Variant.Outlined">
+                    <MudSelectItem Value="1">1 saat</MudSelectItem>
+                    <MudSelectItem Value="2">2 saat</MudSelectItem>
+                </MudSelect>
+            </div>
+            <MudSelect T="string" @bind-Value="_type" Label="Ders türü" Variant="Variant.Outlined">
+                <MudSelectItem Value="@("Private")">Özel ders (1 özel ders kredisi)</MudSelectItem>
+                <MudSelectItem Value="@("Group")">Grup dersi (1 grup kredisi)</MudSelectItem>
+            </MudSelect>
+            @if (_type == "Group")
+            {
+                <MudTextField @bind-Value="_title" Label="Grup adı (isteğe bağlı)" Placeholder="Örn. Salı akşam grubu" Variant="Variant.Outlined" MaxLength="100" />
+            }
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => MudDialog.Cancel())" Disabled="_busy">Vazgeç</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Submit" Disabled="@(_busy || _date == null)">@(_busy ? "Kaydediliyor…" : "Dersi ekle")</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter] public string StudentId { get; set; } = "";
+    [Parameter] public string StudentName { get; set; } = "";
+
+    private DateTime? _date = AcademyClock.Now.Date.AddDays(1);
+    private int _hour = 10;
+    private int _duration = 1;
+    private string _type = "Private";
+    private string? _title;
+    private bool _busy;
+
+    private async Task Submit()
+    {
+        if (_date == null) return;
+        var start = _date.Value.Date.AddHours(_hour);
+
+        _busy = true;
+        try
+        {
+            var response = await Http.PostAsJsonAsync("api/Coach/manual-book", new CoachManualBookingDto
+            {
+                StudentId = StudentId,
+                StartTime = AcademyClock.ToUtc(start),
+                EndTime = AcademyClock.ToUtc(start.AddHours(_duration)),
+                Type = _type,
+                Title = _type == "Group" ? _title : null
+            });
+
+            if (response.IsSuccessStatusCode)
+            {
+                Snackbar.Add(await response.ReadMessageAsync("Ders eklendi."), Severity.Success);
+                MudDialog.Close(DialogResult.Ok(true));
+            }
+            else Snackbar.Add(await response.ReadErrorAsync(), Severity.Error);
+        }
+        catch { Snackbar.Add("Sunucuya ulaşılamadı.", Severity.Error); }
+        finally { _busy = false; }
+    }
+}

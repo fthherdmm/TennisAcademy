@@ -1,0 +1,112 @@
+@inject HttpClient Http
+
+<PageTitle>Winner Tenis Akademi · Kırıkkale</PageTitle>
+
+<section class="hero">
+    <svg class="hero-court" viewBox="0 0 1200 600" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <g fill="none" stroke="#fff" stroke-width="5">
+            <rect x="140" y="70" width="920" height="460" />
+            <line x1="140" y1="128" x2="1060" y2="128" />
+            <line x1="140" y1="472" x2="1060" y2="472" />
+            <line x1="360" y1="128" x2="360" y2="472" />
+            <line x1="840" y1="128" x2="840" y2="472" />
+            <line x1="360" y1="300" x2="840" y2="300" />
+            <line x1="600" y1="40" x2="600" y2="560" stroke-width="8" />
+        </g>
+    </svg>
+    <div class="hero-inner">
+        <div class="eyebrow">Kırıkkale Winner Tenis Akademi</div>
+        <h1 class="hero-title">Kortta yerin <em>hazır.</em></h1>
+        <p class="hero-lead">Eğitmenini seç, sana uyan saati ayır. Özel ve grup derslerini, kalan kredini tek yerden takip et.</p>
+        <div class="hero-actions">
+            <MudButton Href="/coaches" Size="Size.Large" Class="btn-ball">Eğitmenleri gör</MudButton>
+            <MudButton Href="/register" Size="Size.Large" Class="btn-ghost">Kayıt ol</MudButton>
+        </div>
+    </div>
+</section>
+
+<section class="band">
+    <div class="page">
+        <div class="eyebrow">Nasıl çalışır</div>
+        <h2 class="section-title">Üç adımda korttasın</h2>
+        <div class="grid grid-3 steps mt-4">
+            <div class="step">
+                <div class="card-title">Hesabını oluştur</div>
+                <p class="muted">Birkaç bilgiyle kayıt ol, e-postanı doğrula.</p>
+            </div>
+            <div class="step">
+                <div class="card-title">Paketini akademiden al</div>
+                <p class="muted">Ödemeyi eğitmenine yaparsın; eğitmenin ders kredini hesabına yükler.</p>
+            </div>
+            <div class="step">
+                <div class="card-title">Saatini seç</div>
+                <p class="muted">Eğitmeninin takviminden uygun saati ayır. Dersin anında onaylanır.</p>
+            </div>
+        </div>
+    </div>
+</section>
+
+<div class="page">
+    <div class="page-head">
+        <div>
+            <div class="eyebrow">Ekip</div>
+            <h2 class="section-title" style="margin:0;">Eğitmenlerimiz</h2>
+        </div>
+        <MudButton Href="/coaches" Variant="Variant.Text" Color="Color.Primary" EndIcon="@Icons.Material.Filled.ArrowForward">Tümünü gör</MudButton>
+    </div>
+
+    @if (_coaches == null)
+    {
+        <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+    }
+    else if (_coaches.Any())
+    {
+        <div class="grid grid-3">
+            @foreach (var coach in _coaches.Take(3))
+            {
+                <a class="card card-link" href="/coaches">
+                    <div class="row">
+                        <CoachAvatar Name="@($"{coach.FirstName} {coach.LastName}")" ImageUrl="@coach.ImageUrl" Class="avatar-lg" />
+                        <div class="grow">
+                            <div class="card-title">@coach.FirstName @coach.LastName</div>
+                            <div class="muted">@coach.Specialty</div>
+                        </div>
+                    </div>
+                </a>
+            }
+        </div>
+    }
+
+    <div class="grid grid-2 mt-section">
+        <div class="card">
+            <span class="pill"><MudIcon Icon="@Icons.Material.Filled.Person" />Özel ders</span>
+            <div class="card-title mt-3">Birebir çalışma</div>
+            <p class="muted">Eğitmeninle bire bir, kendi hızında. Her ders bir özel ders kredisi kullanır.</p>
+        </div>
+        <div class="card">
+            <span class="pill pill-group"><MudIcon Icon="@Icons.Material.Filled.Groups" />Grup dersi</span>
+            <div class="card-title mt-3">Kendi grubunla</div>
+            <p class="muted">Arkadaşlarınla aynı saatte çalış. Her ders bir grup dersi kredisi kullanır.</p>
+        </div>
+    </div>
+
+    <div class="card mt-section row" style="justify-content:space-between;">
+        <div class="grow">
+            <div class="card-title">Paket fiyatlarını merak mı ediyorsun?</div>
+            <div class="muted">Güncel özel ve grup dersi paketlerini incele.</div>
+        </div>
+        <MudButton Href="/packets" Variant="Variant.Filled" Color="Color.Primary">Paketleri incele</MudButton>
+    </div>
+</div>
+
+<footer class="site-footer">© @DateTime.Now.Year Winner Tenis Akademi · Kırıkkale</footer>
+
+@code {
+    private List<CoachDto>? _coaches;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _coaches = await Http.GetFromJsonAsync<List<CoachDto>>("api/Coaches") ?? new(); }
+        catch { _coaches = new(); }
+    }
+}

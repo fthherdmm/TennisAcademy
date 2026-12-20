@@ -1,0 +1,78 @@
+@page "/packets"
+@using KirikkaleTenisAkademi.Domain.Entities
+@using KirikkaleTenisAkademi.Domain.Enums
+@inject HttpClient Http
+
+<div class="page">
+    <PageHeader Title="Ders paketleri" Subtitle="Paketler akademide satılır. Ödemeyi eğitmeninize yaptığınızda krediniz hesabınıza yüklenir." />
+
+    @if (_packets == null)
+    {
+        <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+    }
+    else if (!_packets.Any())
+    {
+        <div class="card"><EmptyState Icon="@Icons.Material.Outlined.LocalOffer" Title="Şu an satışta paket yok" Text="Güncel paketler için eğitmeninizle görüşebilirsiniz." /></div>
+    }
+    else
+    {
+        @foreach (var group in _packets.GroupBy(p => p.Type).OrderBy(g => g.Key))
+        {
+            var isGroup = group.Key == LessonType.Group;
+            var best = group.Where(p => p.CreditAmount > 1).OrderBy(UnitPrice).FirstOrDefault();
+
+            <section class="mt-section" style="@(isGroup ? "" : "margin-top:0;")">
+                <h2 class="section-title">@(isGroup ? "Grup dersi paketleri" : "Özel ders paketleri")</h2>
+                <p class="muted" style="margin-top:-6px;">@(isGroup ? "Kendi grubunuzla aynı saatte çalışın. Her ders 1 grup kredisi kullanır." : "Eğitmeninizle birebir. Her ders 1 özel ders kredisi kullanır.")</p>
+                <div class="grid grid-3 mt-4">
+                    @foreach (var packet in group.OrderBy(p => p.Price))
+                    {
+                        <article class="card packet @(isGroup ? "is-group" : "")">
+                            @if (best != null && packet.Id == best.Id && group.Count() > 1)
+                            {
+                                <span class="pill packet-flag @(isGroup ? "pill-group" : "")">En avantajlı</span>
+                            }
+                            <div class="packet-credits num">@packet.CreditAmount<small>ders</small></div>
+                            <div>
+                                <h3 class="card-title">@packet.Name</h3>
+                                @if (!string.IsNullOrWhiteSpace(packet.Description))
+                                {
+                                    <p class="muted" style="margin:0;">@packet.Description</p>
+                                }
+                            </div>
+                            <div class="grow"></div>
+                            <div>
+                                <div class="packet-price num">@Tr.Money(packet.Price)</div>
+                                @if (packet.CreditAmount > 1)
+                                {
+                                    <div class="packet-unit num">Ders başına @Tr.Money(Math.Round(UnitPrice(packet)))</div>
+                                }
+                            </div>
+                        </article>
+                    }
+                </div>
+            </section>
+        }
+
+        <div class="card mt-section">
+            <h2 class="section-title">Nasıl satın alırım?</h2>
+            <div class="grid grid-3 steps mt-4">
+                <div class="step"><div class="card-title">Paketini seç</div><p class="muted">Sana uygun paketi belirle.</p></div>
+                <div class="step"><div class="card-title">Eğitmenine öde</div><p class="muted">Ödemeyi akademide eğitmenine yap.</p></div>
+                <div class="step"><div class="card-title">Kredin yüklensin</div><p class="muted">Eğitmenin krediyi hesabına yükler; hemen rezervasyon yapabilirsin.</p></div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private List<LessonPacket>? _packets;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _packets = (await Http.GetFromJsonAsync<List<LessonPacket>>("api/LessonPackets") ?? new()).Where(p => p.IsActive).ToList(); }
+        catch { _packets = new(); }
+    }
+
+    private static decimal UnitPrice(LessonPacket p) => p.CreditAmount > 0 ? p.Price / p.CreditAmount : p.Price;
+}

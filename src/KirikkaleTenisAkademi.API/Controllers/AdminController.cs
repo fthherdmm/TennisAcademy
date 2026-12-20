@@ -1,4 +1,5 @@
-﻿using KirikkaleTenisAkademi.Domain.Entities;
+using KirikkaleTenisAkademi.Application.Common;
+using KirikkaleTenisAkademi.Domain.Entities;
 using KirikkaleTenisAkademi.Domain.Enums;
 using KirikkaleTenisAkademi.Infrastructure.Persistence;
 using KirikkaleTenisAkademi.Web.Models; // DTO'nun olduğu namespace (veya Application.DTOs)
@@ -86,7 +87,7 @@ namespace KirikkaleTenisAkademi.API.Controllers
                     LastName = request.LastName,
                     Specialty = request.Specialty,
                     Bio = request.Bio,
-                    ImageUrl = request.ImageUrl,
+                    ImageUrl = request.ImageUrl ?? string.Empty,
                     AppUserId = newUserId
                 };
                 
@@ -110,21 +111,36 @@ namespace KirikkaleTenisAkademi.API.Controllers
         [HttpGet("stats")]
         public async Task<IActionResult> GetDashboardStats()
         {
-            var totalUsers = await _context.Users.CountAsync();
+            var now = DateTime.UtcNow;
+            var localNow = AcademyClock.Now;
+            var monthStartUtc = AcademyClock.ToUtc(new DateTime(localNow.Year, localNow.Month, 1));
+            var weekEndUtc = now.AddDays(7);
+
+            var totalStudents = await (from ur in _context.UserRoles
+                                       join r in _context.Roles on ur.RoleId equals r.Id
+                                       where r.Name == "Student"
+                                       select ur.UserId).CountAsync();
             var totalCoaches = await _context.Coaches.CountAsync();
-            
-            var totalBookings = await _context.LessonBookings.CountAsync(b => b.Status == BookingStatus.Confirmed);
-            var completedLessons = await _context.LessonBookings.CountAsync(b => b.Status == BookingStatus.Completed);
-        
-            return Ok(new 
+
+            var upcomingPrivate = await _context.LessonBookings.CountAsync(b =>
+                b.Status != BookingStatus.Cancelled && b.Status != BookingStatus.Rejected && b.StartTime >= now && b.StartTime < weekEndUtc);
+            var upcomingGroup = await _context.GroupLessons.CountAsync(g => g.IsActive && g.StartTime >= now && g.StartTime < weekEndUtc);
+
+            var monthLoads = await _context.CreditTransactions
+                .Where(t => t.Type == CreditTransactionType.PacketLoad && t.CreatedDate >= monthStartUtc)
+                .Select(t => t.PacketPrice ?? 0m)
+                .ToListAsync();
+
+            return Ok(new
             {
-                TotalUsers = totalUsers,
+                TotalStudents = totalStudents,
                 TotalCoaches = totalCoaches,
-                TotalBookings = totalBookings,
-                CompletedLessons = completedLessons
+                LessonsNext7Days = upcomingPrivate + upcomingGroup,
+                PacketsThisMonth = monthLoads.Count,
+                RevenueThisMonth = monthLoads.Sum()
             });
         }
-        
+
         // ==========================================
         // 3. TÜM KULLANICILARI GETİR (GÜNCELLENDİ) 🚀
         // ==========================================
@@ -169,7 +185,10 @@ namespace KirikkaleTenisAkademi.API.Controllers
 
                     // Acil Durum
                     EmergencyContactName = user.EmergencyContactName,
-                    EmergencyContactPhone = user.EmergencyContactPhone
+                    EmergencyContactPhone = user.EmergencyContactPhone,
+
+                    LessonCredits = user.LessonCredits,
+                    GroupCredits = user.GroupCredits
                 });
             }
         
@@ -191,6 +210,16 @@ namespace KirikkaleTenisAkademi.API.Controllers
             using var transaction = await _context.Database.BeginTransactionAsync();
             try
             {
+                // 0. Grup dersi kayıtlarını ve tek kişilik grup derslerini sil
+                var registrations = await _context.GroupLessonRegistrations
+                    .Include(r => r.GroupLesson).ThenInclude(g => g.Registrations)
+                    .Where(r => r.StudentId == id).ToListAsync();
+                foreach (var reg in registrations)
+                {
+                    if (reg.GroupLesson.Registrations.Count <= 1) _context.GroupLessons.Remove(reg.GroupLesson);
+                    else _context.GroupLessonRegistrations.Remove(reg);
+                }
+
                 // 1. Öğrenci rezervasyonlarını sil
                 var studentBookings = await _context.LessonBookings.Where(b => b.StudentId == id).ToListAsync();
                 if (studentBookings.Any()) _context.LessonBookings.RemoveRange(studentBookings);
@@ -205,8 +234,15 @@ namespace KirikkaleTenisAkademi.API.Controllers
                     var unavailabilities = await _context.CoachUnavailabilities.Where(u => u.CoachId == coach.Id).ToListAsync();
                     _context.CoachUnavailabilities.RemoveRange(unavailabilities);
 
+                    var coachGroupLessons = await _context.GroupLessons.Where(g => g.CoachId == coach.Id).ToListAsync();
+                    _context.GroupLessons.RemoveRange(coachGroupLessons);
+
                     _context.Coaches.Remove(coach);
                 }
+
+                // 2b. Öğrencinin maç kayıtlarını sil
+                var matches = await _context.Matches.Where(m => m.Player1Id == id || m.Player2Id == id).ToListAsync();
+                _context.Matches.RemoveRange(matches);
 
                 // 3. Rolleri sil
                 var userRoles = await _context.UserRoles.Where(ur => ur.UserId == id).ToListAsync();

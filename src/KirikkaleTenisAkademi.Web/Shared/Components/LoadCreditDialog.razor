@@ -1,0 +1,161 @@
+@* Öğrenciye kredi yükleme: satılan paket, telafi kredisi ya da (yalnızca yönetici) bakiye düzeltmesi. *@
+@using KirikkaleTenisAkademi.Domain.Entities
+@using KirikkaleTenisAkademi.Domain.Enums
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <DialogContent>
+        <div class="row mb-4">
+            <span class="avatar">@Tr.Initials(StudentName)</span>
+            <div class="grow">
+                <div class="list-row-title">@StudentName</div>
+                <div class="row" style="gap:6px; margin-top:4px;">
+                    <span class="pill"><MudIcon Icon="@Icons.Material.Filled.Person" />@LessonCredits özel</span>
+                    <span class="pill pill-group"><MudIcon Icon="@Icons.Material.Filled.Groups" />@GroupCredits grup</span>
+                </div>
+            </div>
+        </div>
+
+        <MudTabs @bind-ActivePanelIndex="_tab" Class="mb-4">
+            <MudTabPanel Text="Paket" />
+            <MudTabPanel Text="Telafi" />
+            @if (IsAdmin)
+            {
+                <MudTabPanel Text="Düzeltme" />
+            }
+        </MudTabs>
+
+        @if (_tab == 0)
+        {
+            @if (_packets == null)
+            {
+                <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+            }
+            else if (!_packets.Any())
+            {
+                <div class="note note-warn"><MudIcon Icon="@Icons.Material.Outlined.Info" />Satışta paket yok. Yönetici paket tanımladığında burada görünür.</div>
+            }
+            else
+            {
+                <div class="choice" role="radiogroup" aria-label="Paket seçin">
+                    @foreach (var p in _packets)
+                    {
+                        var packet = p;
+                        <button type="button" role="radio" aria-checked="@(_packetId == packet.Id ? "true" : "false")"
+                                class="choice-item @(_packetId == packet.Id ? "is-selected" : "")" @onclick="@(() => _packetId = packet.Id)">
+                            <span class="pill @(packet.Type == LessonType.Group ? "pill-group" : "")">+@packet.CreditAmount</span>
+                            <span class="grow">
+                                <b>@packet.Name</b>
+                                <span>@(packet.Type == LessonType.Group ? "Grup dersi" : "Özel ders") · @Tr.Money(packet.Price)</span>
+                            </span>
+                        </button>
+                    }
+                </div>
+                <MudTextField @bind-Value="_note" Label="Not (isteğe bağlı)" Placeholder="Örn. nakit ödendi" Variant="Variant.Outlined" MaxLength="500" Class="mt-4" />
+                <div class="note mt-4"><MudIcon Icon="@Icons.Material.Outlined.Info" />Ödemeyi aldıktan sonra yükleyin. İşlem adınıza kaydedilir.</div>
+            }
+        }
+        else if (_tab == 1)
+        {
+            <div class="form-grid">
+                <MudSelect T="string" @bind-Value="_creditType" Label="Kredi türü" Variant="Variant.Outlined">
+                    <MudSelectItem Value="@("Private")">Özel ders</MudSelectItem>
+                    <MudSelectItem Value="@("Group")">Grup dersi</MudSelectItem>
+                </MudSelect>
+                <MudNumericField T="int" @bind-Value="_amount" Label="Kredi adedi" Min="1" Max="5" Variant="Variant.Outlined" HelperText="En fazla 5" />
+                <MudTextField @bind-Value="_note" Label="Açıklama" Placeholder="Örn. yağmur nedeniyle yapılamayan ders" Variant="Variant.Outlined" MaxLength="500" Required="true" />
+            </div>
+        }
+        else
+        {
+            <div class="form-grid">
+                <MudSelect T="string" @bind-Value="_creditType" Label="Kredi türü" Variant="Variant.Outlined">
+                    <MudSelectItem Value="@("Private")">Özel ders</MudSelectItem>
+                    <MudSelectItem Value="@("Group")">Grup dersi</MudSelectItem>
+                </MudSelect>
+                <MudNumericField T="int" @bind-Value="_adjust" Label="Değişim" Variant="Variant.Outlined" HelperText="Eklemek için artı, düşmek için eksi değer girin (örn. -2)" />
+                <MudTextField @bind-Value="_note" Label="Açıklama" Variant="Variant.Outlined" MaxLength="500" Required="true" />
+            </div>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => MudDialog.Cancel())" Disabled="_busy">Vazgeç</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Submit" Disabled="@(_busy || !CanSubmit)">
+            @(_busy ? "Kaydediliyor…" : SubmitText)
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter] public string StudentId { get; set; } = "";
+    [Parameter] public string StudentName { get; set; } = "";
+    [Parameter] public int LessonCredits { get; set; }
+    [Parameter] public int GroupCredits { get; set; }
+    [Parameter] public bool IsAdmin { get; set; }
+
+    private List<LessonPacket>? _packets;
+    private int _tab;
+    private int? _packetId;
+    private string _creditType = "Private";
+    private int _amount = 1;
+    private int _adjust;
+    private string? _note;
+    private bool _busy;
+
+    private bool CanSubmit => _tab switch
+    {
+        0 => _packetId.HasValue,
+        1 => _amount is >= 1 and <= 5 && !string.IsNullOrWhiteSpace(_note),
+        _ => _adjust != 0 && !string.IsNullOrWhiteSpace(_note)
+    };
+
+    private string SubmitText => _tab switch { 0 => "Paketi yükle", 1 => "Telafi kredisi ver", _ => "Bakiyeyi düzelt" };
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var all = await Http.GetFromJsonAsync<List<LessonPacket>>("api/LessonPackets") ?? new();
+            _packets = all.OrderBy(p => p.Type).ThenBy(p => p.Price).ToList();
+        }
+        catch
+        {
+            _packets = new();
+            Snackbar.Add("Paketler yüklenemedi.", Severity.Error);
+        }
+    }
+
+    private async Task Submit()
+    {
+        _busy = true;
+        try
+        {
+            var response = _tab switch
+            {
+                0 => await Http.PostAsJsonAsync("api/Credits/load-packet", new LoadPacketRequest { StudentId = StudentId, PacketId = _packetId!.Value, Note = _note }),
+                1 => await Http.PostAsJsonAsync("api/Credits/makeup", new MakeupCreditRequest { StudentId = StudentId, CreditType = _creditType, Amount = _amount, Note = _note }),
+                _ => await Http.PostAsJsonAsync("api/Credits/adjust", new AdjustCreditRequest { StudentId = StudentId, CreditType = _creditType, Amount = _adjust, Note = _note })
+            };
+
+            if (response.IsSuccessStatusCode)
+            {
+                Snackbar.Add(await response.ReadMessageAsync("Kredi yüklendi."), Severity.Success);
+                MudDialog.Close(DialogResult.Ok(true));
+            }
+            else
+            {
+                Snackbar.Add(await response.ReadErrorAsync(), Severity.Error);
+            }
+        }
+        catch
+        {
+            Snackbar.Add("Sunucuya ulaşılamadı.", Severity.Error);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

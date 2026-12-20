@@ -1,11 +1,13 @@
-﻿using KirikkaleTenisAkademi.Domain.Entities;
+using KirikkaleTenisAkademi.Domain.Entities;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
 namespace KirikkaleTenisAkademi.Infrastructure.Persistence
 {
-    public class AppDbContext : IdentityDbContext<AppUser>
+    public class AppDbContext : IdentityDbContext<AppUser>, Microsoft.AspNetCore.DataProtection.EntityFrameworkCore.IDataProtectionKeyContext
     {
+        public DbSet<Microsoft.AspNetCore.DataProtection.EntityFrameworkCore.DataProtectionKey> DataProtectionKeys { get; set; } = null!;
+
         public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
 
         public DbSet<Coach> Coaches { get; set; }
@@ -16,6 +18,7 @@ namespace KirikkaleTenisAkademi.Infrastructure.Persistence
         public DbSet<Match> Matches { get; set; }
         public DbSet<GroupLesson> GroupLessons { get; set; }
         public DbSet<GroupLessonRegistration> GroupLessonRegistrations { get; set; }
+        public DbSet<CreditTransaction> CreditTransactions { get; set; }
 
         protected override void OnModelCreating(ModelBuilder builder)
         {
@@ -71,7 +74,21 @@ namespace KirikkaleTenisAkademi.Infrastructure.Persistence
                 .HasForeignKey(r => r.StudentId)
                 .OnDelete(DeleteBehavior.Restrict); // Öğrenci silinirse kayıtlar kalsın (Güvenlik)
 
-            // 5. Diğer Ayarlar
+            // 5. Kredi hareketleri
+            builder.Entity<CreditTransaction>(e =>
+            {
+                e.HasOne(t => t.Student)
+                    .WithMany()
+                    .HasForeignKey(t => t.StudentId)
+                    .OnDelete(DeleteBehavior.Cascade);
+                e.Property(t => t.PacketPrice).HasPrecision(18, 2);
+                e.Property(t => t.PerformedByName).HasMaxLength(200);
+                e.Property(t => t.PacketName).HasMaxLength(200);
+                e.Property(t => t.Note).HasMaxLength(500);
+                e.HasIndex(t => new { t.StudentId, t.CreatedDate });
+            });
+
+            // 6. Diğer Ayarlar
             builder.Entity<LessonPacket>()
                 .Property(p => p.Id)
                 .UseIdentityColumn();

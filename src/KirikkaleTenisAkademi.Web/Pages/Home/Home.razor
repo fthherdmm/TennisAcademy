@@ -1,0 +1,21 @@
+@page "/"
+
+<AuthorizeView>
+    <Authorized>
+        @if (context.User.IsInRole("Admin"))
+        {
+            <AdminHome />
+        }
+        else if (context.User.IsInRole("Coach"))
+        {
+            <CoachHome />
+        }
+        else
+        {
+            <StudentHome />
+        }
+    </Authorized>
+    <NotAuthorized>
+        <GuestHome />
+    </NotAuthorized>
+</AuthorizeView>

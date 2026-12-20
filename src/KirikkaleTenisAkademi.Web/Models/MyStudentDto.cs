@@ -1,4 +1,4 @@
-﻿namespace KirikkaleTenisAkademi.Web.Models;
+namespace KirikkaleTenisAkademi.Web.Models;
 
 public class MyStudentDto
 {
@@ -8,6 +8,7 @@ public class MyStudentDto
     public string Phone { get; set; }
     public string ProfileImageUrl { get; set; }
     public int CurrentCredits { get; set; }
+    public int GroupCredits { get; set; }
     public string TCKN { get; set; }
     
     // Fiziksel & Teknik

@@ -1,0 +1,88 @@
+@inject HttpClient Http
+
+<PageTitle>Panelim · Winner Tenis</PageTitle>
+
+<div class="page">
+    <header class="page-head">
+        <div>
+            <h1 class="page-title">@(_coach == null ? "Panelim" : $"Merhaba, {_coach.FirstName}")</h1>
+            <p class="page-sub">@Tr.LongDate(AcademyClock.Now)</p>
+        </div>
+        <MudButton Href="/coach/students" Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large" StartIcon="@Icons.Material.Filled.Add">Kredi yükle</MudButton>
+    </header>
+
+    <div class="grid grid-4">
+        <div class="card stat"><span class="stat-value num">@_today.Count</span><span class="stat-label">Bugünkü ders</span></div>
+        <div class="card stat"><span class="stat-value num">@_weekCount</span><span class="stat-label">Bu hafta kalan</span></div>
+        <a class="card card-link stat" href="/coach/schedule"><MudIcon Icon="@Icons.Material.Outlined.CalendarMonth" Color="Color.Primary" /><span class="stat-label">Takvimi aç</span></a>
+        <a class="card card-link stat" href="/coach/credits"><MudIcon Icon="@Icons.Material.Outlined.ReceiptLong" Color="Color.Primary" /><span class="stat-label">Yüklemelerim</span></a>
+    </div>
+
+    <h2 class="section-title mt-section">Bugünün dersleri</h2>
+    <div class="card card-pad-0">
+        @if (_loading)
+        {
+            <div class="pa-6"><MudProgressLinear Indeterminate="true" Color="Color.Primary" /></div>
+        }
+        else if (!_today.Any())
+        {
+            <EmptyState Icon="@Icons.Material.Outlined.EventAvailable" Title="Bugün planlı ders yok" />
+        }
+        else
+        {
+            <div class="list">@foreach (var item in _today) { @Row(item) }</div>
+        }
+    </div>
+
+    @if (_next.Any())
+    {
+        <h2 class="section-title mt-section">Sıradaki dersler</h2>
+        <div class="card card-pad-0">
+            <div class="list">@foreach (var item in _next) { @Row(item) }</div>
+        </div>
+    }
+</div>
+
+@code {
+    private CoachDto? _coach;
+    private bool _loading = true;
+    private List<CoachScheduleItemDto> _today = new();
+    private List<CoachScheduleItemDto> _next = new();
+    private int _weekCount;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _coach = await Http.GetFromJsonAsync<CoachDto>("api/Coaches/current"); } catch { }
+
+        try
+        {
+            var all = await Http.GetFromJsonAsync<List<CoachScheduleItemDto>>("api/Coach/my-full-schedule") ?? new();
+            var lessons = all.Where(x => x.Type != "Block").OrderBy(x => x.StartTime).ToList();
+
+            var today = AcademyClock.Now.Date;
+            var weekEnd = today.AddDays(7 - (((int)today.DayOfWeek + 6) % 7));
+
+            _today = lessons.Where(x => AcademyClock.ToLocal(x.StartTime).Date == today).ToList();
+            var upcoming = lessons.Where(x => x.StartTime >= DateTime.UtcNow).ToList();
+            _weekCount = upcoming.Count(x => AcademyClock.ToLocal(x.StartTime) < weekEnd);
+            _next = upcoming.Where(x => AcademyClock.ToLocal(x.StartTime).Date > today).Take(5).ToList();
+        }
+        catch { }
+        finally { _loading = false; }
+    }
+
+    private RenderFragment Row(CoachScheduleItemDto item) => __builder =>
+    {
+        var start = AcademyClock.ToLocal(item.StartTime);
+        var end = AcademyClock.ToLocal(item.EndTime);
+        var isGroup = item.Type == "GroupLesson";
+        <div class="list-row">
+            <div class="date-tile @(isGroup ? "is-group" : "")" aria-hidden="true"><b>@Tr.MonthShort(start)</b><span>@start.Day</span></div>
+            <div class="grow">
+                <div class="list-row-title">@item.Title</div>
+                <div class="list-row-sub">@Tr.DayLong(start), @start.ToString("HH:mm") – @end.ToString("HH:mm")</div>
+            </div>
+            <span class="pill @(isGroup ? "pill-group" : "")">@(isGroup ? "Grup" : "Özel")</span>
+        </div>
+    };
+}

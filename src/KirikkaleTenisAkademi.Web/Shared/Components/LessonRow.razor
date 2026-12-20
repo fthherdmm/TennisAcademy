@@ -1,0 +1,23 @@
+@* Bir dersin liste satırı. StartTime/EndTime UTC gelir, akademi saatine çevrilerek gösterilir. *@
+@{
+    var start = AcademyClock.ToLocal(Booking.StartTime);
+    var end = AcademyClock.ToLocal(Booking.EndTime);
+    var isGroup = Booking.LessonType == "Group";
+    var isPast = Booking.StartTime < DateTime.UtcNow;
+}
+<div class="list-row">
+    <div class="date-tile @(isGroup ? "is-group" : "") @(isPast ? "is-past" : "")" aria-hidden="true">
+        <b>@Tr.MonthShort(start)</b><span>@start.Day</span>
+    </div>
+    <div class="grow">
+        <div class="list-row-title">@Tr.DayLong(start), @start.ToString("HH:mm") – @end.ToString("HH:mm")</div>
+        <div class="list-row-sub">@Booking.CoachName</div>
+    </div>
+    <span class="pill @(isGroup ? "pill-group" : "")">@(isGroup ? "Grup" : "Özel")</span>
+    @ChildContent
+</div>
+
+@code {
+    [Parameter, EditorRequired] public MyBookingDto Booking { get; set; } = default!;
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

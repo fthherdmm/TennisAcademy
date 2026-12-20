@@ -1,4 +1,4 @@
-﻿using KirikkaleTenisAkademi.Domain.Entities;
+using KirikkaleTenisAkademi.Domain.Entities;
 using KirikkaleTenisAkademi.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -25,15 +25,6 @@ namespace KirikkaleTenisAkademi.API.Controllers
             return await _context.Coaches.ToListAsync();
         }
 
-        // Geçici: Hızlıca koç eklemek için (Admin paneli yapana kadar)
-        [HttpPost]
-        public async Task<ActionResult<Coach>> Create(Coach coach)
-        {
-            _context.Coaches.Add(coach);
-            await _context.SaveChangesAsync();
-            return Ok(coach);
-        }
-        
         // 3. GİRİŞ YAPAN HOCANIN BİLGİLERİNİ GETİR
         [HttpGet("current")]
         [Authorize(Roles = "Coach")] // Sadece hocalar kullanabilir

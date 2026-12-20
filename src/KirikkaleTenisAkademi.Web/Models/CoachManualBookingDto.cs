@@ -1,10 +1,11 @@
-﻿namespace KirikkaleTenisAkademi.Web.Models;
+namespace KirikkaleTenisAkademi.Web.Models;
 
 public class CoachManualBookingDto
 {
-    public string StudentId { get; set; }
+    public string StudentId { get; set; } = string.Empty;
     public DateTime StartTime { get; set; }
     public DateTime EndTime { get; set; }
-    public string Type { get; set; } // "Private" veya "Group"
-    public string? Title { get; set; } // Opsiyonel başlık
+    /// <summary>"Private" ya da "Group"</summary>
+    public string Type { get; set; } = "Private";
+    public string? Title { get; set; }
 }

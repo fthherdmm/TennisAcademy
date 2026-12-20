@@ -1,327 +1,88 @@
-﻿@page "/coach/students"
-@using KirikkaleTenisAkademi.Application.DTOs
-@using KirikkaleTenisAkademi.Web.Models
-@using System.Net.Http.Json
-@using KirikkaleTenisAkademi.Web.Shared
-@using KirikkaleTenisAkademi.Web.Shared.Components
+@page "/coach/students"
 @attribute [Authorize(Roles = "Coach")]
-@inject HttpClient HttpClient
+@inject HttpClient Http
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
 
-<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mb-16 page-container">
+<div class="page">
+    <PageHeader Title="Öğrenciler" Subtitle="Paket satışı sonrası krediyi buradan yükleyin; öğrencinin derslerini ve bilgilerini yönetin." />
 
-    <div class="@(_selectedStudent != null ? "d-none d-md-block" : "d-block") mb-4 header-section">
-        <MudText Typo="Typo.h4" Color="Color.Primary" Style="font-weight: 800;" Class="page-title">🎓 Öğrenci Portföyü</MudText>
-        <MudText Typo="Typo.body2" Class="text-muted page-subtitle">Öğrenci durumlarını ve kredilerini yönetin.</MudText>
-    </div>
+    <MudTextField @bind-Value="_search" Placeholder="Ad, e-posta ya da telefon ile ara" Variant="Variant.Outlined" Immediate="true" Clearable="true"
+                  Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Outlined.Search" Class="mb-4" aria-label="Öğrenci ara" />
 
-    <MudGrid>
-        <MudItem xs="12" md="5" Class="@GetListDisplayClass()">
-            
-            <MudTextField @bind-Value="searchString" 
-                          Placeholder="Öğrenci Ara..." 
-                          Adornment="Adornment.Start" 
-                          AdornmentIcon="@Icons.Material.Filled.Search" 
-                          Variant="Variant.Outlined" 
-                          Margin="Margin.Dense" 
-                          Class="mb-4 bg-white rounded-lg"/>
-
-            <MudHidden Breakpoint="Breakpoint.SmAndDown">
-                <MudPaper Elevation="3" Class="rounded-xl overflow-hidden">
-                    <MudTable Items="@_filteredStudents" OnRowClick="OnRowClick" T="MyStudentDto" Dense="true" Hover="true" Elevation="0">
-                        <HeaderContent>
-                            <MudTh>Öğrenci</MudTh>
-                            <MudTh>Seviye</MudTh>
-                            <MudTh>Kredi</MudTh>
-                        </HeaderContent>
-                        <RowTemplate>
-                            <MudTd>
-                                <div class="d-flex align-center">
-                                    <MudAvatar Color="@(context == _selectedStudent ? Color.Secondary : Color.Primary)" Size="Size.Small" Class="mr-3">
-                                        @context.FullName.Substring(0,1)
-                                    </MudAvatar>
-                                    <div>
-                                        <MudText Typo="Typo.body2" Style="font-weight:bold;">@context.FullName</MudText>
-                                        <MudText Typo="Typo.caption" Class="text-muted">@context.Phone</MudText>
-                                    </div>
-                                </div>
-                            </MudTd>
-                            <MudTd><MudChip T="string" Size="Size.Small" Variant="Variant.Text">@(context.Level ?? "Başlangıç")</MudChip></MudTd>
-                            <MudTd><MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Outlined">@context.CurrentCredits</MudChip></MudTd>
-                        </RowTemplate>
-                        <PagerContent><MudTablePager /></PagerContent>
-                    </MudTable>
-                </MudPaper>
-            </MudHidden>
-
-            <MudHidden Breakpoint="Breakpoint.MdAndUp">
-                <div class="d-flex flex-column gap-3">
-                    @foreach (var student in _filteredStudents)
-                    {
-                        var currentStudent = student;
-                        <MudPaper Elevation="2" Class="pa-4 rounded-xl d-flex align-center justify-space-between cursor-pointer ripple-effect"
-                                  @onclick="() => OnStudentSelected(currentStudent)">
-
-                            <div class="d-flex align-center gap-3">
-                                <MudAvatar Color="Color.Primary" Size="Size.Medium">
-                                    @currentStudent.FullName.Substring(0,1)
-                                </MudAvatar>
-                                <div>
-                                    <MudText Typo="Typo.subtitle1" Style="font-weight:bold;">@currentStudent.FullName</MudText>
-                                    <div class="d-flex gap-2 mt-1">
-                                        <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Class="ma-0">@(currentStudent.Level ?? "Başlangıç")</MudChip>
-                                        <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Outlined" Class="ma-0">@currentStudent.CurrentCredits Kredi</MudChip>
-                                    </div>
-                                </div>
-                            </div>
-                            <MudIcon Icon="@Icons.Material.Filled.ChevronRight" Color="Color.Default" />
-                        </MudPaper>
-                    }
-                    @if (!_filteredStudents.Any())
-                    {
-                        <MudAlert Severity="Severity.Info">Aradığınız kriterde öğrenci bulunamadı.</MudAlert>
-                    }
-                </div>
-            </MudHidden>
-        </MudItem>
-
-
-        @if (_selectedStudent != null)
+    <div class="card card-pad-0">
+        @if (_students == null)
         {
-            <MudItem xs="12" md="7" Class="animate-fade-in">
-                <MudPaper Elevation="4" Class="pa-4 rounded-xl sticky-top border-t-4 border-secondary">
-
-                    <div class="d-flex justify-space-between align-start mb-2">
-                        <div class="d-flex align-center gap-3">
-                            <MudHidden Breakpoint="Breakpoint.MdAndUp">
-                                <MudIconButton Icon="@Icons.Material.Filled.ArrowBack" Color="Color.Primary" OnClick="BackToList" Class="mr-1"/>
-                            </MudHidden>
-                            
-                            <MudAvatar Color="Color.Primary" Style="height:60px; width:60px; font-size:1.5rem;">
-                                @_selectedStudent.FullName.Substring(0,1)
-                            </MudAvatar>
-                            <div>
-                                <MudText Typo="Typo.h6" Style="font-weight:800; line-height:1.2;">@_selectedStudent.FullName</MudText>
-                                <MudText Typo="Typo.body2" Class="text-muted">@_selectedStudent.Email</MudText>
-                            </div>
-                        </div>
-                        
-                        <MudHidden Breakpoint="Breakpoint.SmAndDown">
-                            <MudIconButton Icon="@Icons.Material.Filled.Close" OnClick="BackToList" />
-                        </MudHidden>
-                    </div>
-
-                    <MudDivider Class="my-2"/>
-
-                    <MudTabs Elevation="0" Rounded="true" ApplyEffectsToContainer="true" PanelClass="mt-2" Color="Color.Transparent">
-
-                        <MudTabPanel Text="Dersler" Icon="@Icons.Material.Filled.CalendarMonth">
-                            @if (_loadingLessons)
-                            {
-                                <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="my-4"/>
-                            }
-                            else if (_studentLessons.Any())
-                            {
-                                <div class="d-flex flex-column gap-2 mt-2" style="max-height: 500px; overflow-y: auto;">
-                                     @foreach(var lesson in _studentLessons)
-                                     {
-                                         <MudPaper Class="pa-3 d-flex justify-space-between align-center" Elevation="0" Style="background-color:#F5F5F5; border-radius:12px;">
-                                             <div>
-                                                 <div class="d-flex align-center gap-2 mb-1">
-                                                     @if(lesson.Type == "Group") { <MudChip T="string" Size="Size.Small" Color="Color.Info" Class="ma-0">Grup</MudChip> }
-                                                     else { <MudChip T="string" Size="Size.Small" Color="Color.Success" Class="ma-0">Özel</MudChip> }
-                                                     <MudText Typo="Typo.subtitle2" Style="font-weight:bold;">@lesson.StartTime.ToString("dd.MM")</MudText>
-                                                 </div>
-                                                 <MudText Typo="Typo.caption">@lesson.StartTime.ToString("HH:mm") - @lesson.EndTime.ToString("HH:mm")</MudText>
-                                             </div>
-                                             <MudIconButton Icon="@Icons.Material.Filled.Cancel" Color="Color.Error" Size="Size.Small" OnClick="@(() => CancelLesson(lesson))" />
-                                         </MudPaper>
-                                     }
-                                </div>
-                            }
-                            else
-                            {
-                                <MudAlert Severity="Severity.Info" Class="mt-2">Planlanmış ders yok.</MudAlert>
-                            }
-                        </MudTabPanel>
-
-                        <MudTabPanel Text="Profil" Icon="@Icons.Material.Filled.FitnessCenter">
-                            <MudGrid Spacing="1" Class="mt-1">
-                                <MudItem xs="4"><MudPaper Class="pa-2 text-center" Elevation="0" Style="background:#f5f5f5;"><MudText Typo="Typo.caption">YAŞ</MudText><MudText Typo="Typo.subtitle1"><b>@_selectedStudent.Age</b></MudText></MudPaper></MudItem>
-                                <MudItem xs="4"><MudPaper Class="pa-2 text-center" Elevation="0" Style="background:#f5f5f5;"><MudText Typo="Typo.caption">BOY</MudText><MudText Typo="Typo.subtitle1"><b>@(_selectedStudent.Height?.ToString() ?? "-")</b></MudText></MudPaper></MudItem>
-                                <MudItem xs="4"><MudPaper Class="pa-2 text-center" Elevation="0" Style="background:#f5f5f5;"><MudText Typo="Typo.caption">KİLO</MudText><MudText Typo="Typo.subtitle1"><b>@(_selectedStudent.Weight?.ToString() ?? "-")</b></MudText></MudPaper></MudItem>
-
-                                <MudItem xs="12" Class="mt-2">
-                                     <MudTextField Label="Telefon" Value="@_selectedStudent.Phone" ReadOnly="true" Variant="Variant.Outlined" Margin="Margin.Dense" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Phone"/>
-                                </MudItem>
-                                <MudItem xs="6">
-                                     <MudTextField Label="Seviye" Value="@(_selectedStudent.Level ?? "-")" ReadOnly="true" Variant="Variant.Outlined" Margin="Margin.Dense"/>
-                                </MudItem>
-                                <MudItem xs="6">
-                                     <MudTextField Label="El" Value="@(_selectedStudent.Hand ?? "-")" ReadOnly="true" Variant="Variant.Outlined" Margin="Margin.Dense"/>
-                                </MudItem>
-                            </MudGrid>
-                        </MudTabPanel>
-
-                        <MudTabPanel Text="İşlemler" Icon="@Icons.Material.Filled.Settings">
-                            <div class="d-flex flex-column gap-3 mt-4">
-                                <MudButton Variant="Variant.Filled" Color="Color.Warning" FullWidth="true" StartIcon="@Icons.Material.Filled.CardGiftcard" OnClick="@(() => OpenCreditDialog(_selectedStudent))">
-                                    Telafi Kredisi Yükle
-                                </MudButton>
-                                
-                                <MudButton Variant="Variant.Filled" Color="Color.Success" FullWidth="true" StartIcon="@Icons.Material.Filled.AddCircle" OnClick="@(() => OpenManualBookingDialog(_selectedStudent))">
-                                    Manuel Ders Ekle
-                                </MudButton>
-
-                                <MudButton Variant="Variant.Outlined" Color="Color.Primary" FullWidth="true" StartIcon="@Icons.Material.Filled.Edit" OnClick="@(() => OpenEditDialog(_selectedStudent))"> 
-                                    Bilgileri Düzenle
-                                </MudButton>
-                            </div>
-                        </MudTabPanel>
-
-                    </MudTabs>
-                </MudPaper>
-            </MudItem>
+            <div class="pa-6"><MudProgressLinear Indeterminate="true" Color="Color.Primary" /></div>
         }
-    </MudGrid>
-
-</MudContainer>
-
-<style>
-    .page-container { margin-top: 120px; }
-    .text-muted { color: #616161; }
-    .border-t-4 { border-top-width: 4px !important; }
-    .border-secondary { border-color: #76FF03 !important; }
-    .sticky-top { position: sticky; top: 130px; z-index: 10; }
-    .bg-white { background-color: white !important; }
-    .ripple-effect:active { transform: scale(0.98); background-color: #f0f0f0; }
-
-    /* --- MOBİL UYUMLULUK --- */
-    @@media (max-width: 960px) {
-        .page-container { margin-top: 80px !important; }
-        .page-title { font-size: 1.5rem !important; }
-        .page-subtitle { font-size: 0.85rem !important; }
-        
-        .sticky-top { top: 80px !important; z-index: 20; }
-    }
-</style>
+        else if (!Filtered.Any())
+        {
+            <EmptyState Icon="@Icons.Material.Outlined.PersonSearch"
+                        Title="@(_students.Any() ? "Aramanızla eşleşen öğrenci yok" : "Henüz kayıtlı öğrenci yok")"
+                        Text="@(_students.Any() ? "Farklı bir ad ya da e-posta deneyin." : "Öğrenciler siteye kayıt olduğunda burada görünür.")" />
+        }
+        else
+        {
+            <div class="list">
+                @foreach (var s in Filtered)
+                {
+                    var student = s;
+                    <div class="list-row">
+                        <a href="@($"/coach/students/{student.StudentId}")" class="row grow" style="text-decoration:none; color:inherit; flex-wrap:nowrap;">
+                            <span class="avatar">@Tr.Initials(student.FullName)</span>
+                            <span class="grow">
+                                <span class="list-row-title" style="display:block;">@student.FullName</span>
+                                <span class="row" style="gap:6px; margin-top:4px;">
+                                    <span class="pill"><MudIcon Icon="@Icons.Material.Filled.Person" />@student.CurrentCredits</span>
+                                    <span class="pill pill-group"><MudIcon Icon="@Icons.Material.Filled.Groups" />@student.GroupCredits</span>
+                                </span>
+                            </span>
+                        </a>
+                        <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="@(() => LoadCredit(student))">Kredi yükle</MudButton>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</div>
 
 @code {
-    private string searchString = "";
-    private List<MyStudentDto> _students = new();
-    
-    private IEnumerable<MyStudentDto> _filteredStudents => 
-        _students.Where(x => string.IsNullOrWhiteSpace(searchString) || 
-                             x.FullName.Contains(searchString, StringComparison.OrdinalIgnoreCase));
+    private List<MyStudentDto>? _students;
+    private string _search = "";
 
-    private MyStudentDto? _selectedStudent;
-    private List<StudentLessonDto> _studentLessons = new();
-    private bool _loadingLessons = false;
-    
-    protected override async Task OnInitializedAsync()
-    {
-        await LoadStudents();
-    }
+    private IEnumerable<MyStudentDto> Filtered => (_students ?? new()).Where(s =>
+        string.IsNullOrWhiteSpace(_search)
+        || (s.FullName?.Contains(_search, StringComparison.CurrentCultureIgnoreCase) ?? false)
+        || (s.Email?.Contains(_search, StringComparison.OrdinalIgnoreCase) ?? false)
+        || (s.Phone?.Contains(_search) ?? false));
 
-    private string GetListDisplayClass()
-    {
-        if (_selectedStudent != null) return "d-none d-md-block"; 
-        return "d-block";
-    }
+    protected override async Task OnInitializedAsync() => await Load();
 
-    private async Task LoadStudents()
+    private async Task Load()
     {
-        try { var result = await HttpClient.GetFromJsonAsync<List<MyStudentDto>>("api/Coach/my-students-portfolio"); if (result != null) _students = result; } catch {}                
-    }
-
-    private async Task OnStudentSelected(MyStudentDto student)
-    {
-        _selectedStudent = student;
-        await LoadStudentLessons(_selectedStudent.StudentId);
-        StateHasChanged();
-    }
-
-    private async Task OnRowClick(TableRowClickEventArgs<MyStudentDto> args)
-    {
-        await OnStudentSelected(args.Item);
-    }
-    
-    private void BackToList()
-    {
-        _selectedStudent = null;
-        StateHasChanged();
-    }
-
-    private async Task LoadStudentLessons(string studentId)
-    {
-        _loadingLessons = true;
-        _studentLessons.Clear();
         try
         {
-            var result = await HttpClient.GetFromJsonAsync<List<StudentLessonDto>>($"api/Coach/student-lessons/{studentId}");
-            if (result != null) _studentLessons = result.Select(x => { x.StartTime = x.StartTime.ToLocalTime(); x.EndTime = x.EndTime.ToLocalTime(); return x; }).ToList();
+            var list = await Http.GetFromJsonAsync<List<MyStudentDto>>("api/Coach/my-students-portfolio") ?? new();
+            _students = list.OrderBy(s => s.FullName).ToList();
         }
-        catch {} finally { _loadingLessons = false; }
-    }
-
-    private async Task CancelLesson(StudentLessonDto lesson)
-    {
-        bool? result = await DialogService.ShowMessageBox("İptal", "Ders iptal edilsin mi?", yesText: "Evet", cancelText: "Hayır");
-        if (result == true)
+        catch
         {
-            try
-            {
-                var url = lesson.Type == "Group" ? $"api/Coach/cancel-group-lesson/{lesson.Id}" : $"api/Coach/cancel-lesson/{lesson.Id}";
-                var response = await HttpClient.PostAsync(url, null);
-                if (response.IsSuccessStatusCode)
-                {
-                    Snackbar.Add("İptal edildi.", Severity.Success);
-                    await LoadStudentLessons(_selectedStudent!.StudentId);
-                    await LoadStudents();
-                }
-                else Snackbar.Add("Hata oluştu.", Severity.Error);
-            }
-            catch { Snackbar.Add("Hata.", Severity.Error); }
+            _students ??= new();
+            Snackbar.Add("Öğrenciler yüklenemedi.", Severity.Error);
         }
     }
 
-    private async Task OpenCreditDialog(MyStudentDto student)
+    private async Task LoadCredit(MyStudentDto student)
     {
-        bool? result = await DialogService.ShowMessageBox("Kredi Yükle", $"{student.FullName} +1 kredi?", yesText: "Evet");
-        if (result == true)
+        var parameters = new DialogParameters<LoadCreditDialog>
         {
-            var response = await HttpClient.PostAsJsonAsync("api/Coach/grant-credit", new GrantCreditRequest { StudentId = student.StudentId, Amount = 1 });
-            if (response.IsSuccessStatusCode) { Snackbar.Add("Yüklendi.", Severity.Success); student.CurrentCredits += 1; }
-        }
+            { x => x.StudentId, student.StudentId },
+            { x => x.StudentName, student.FullName },
+            { x => x.LessonCredits, student.CurrentCredits },
+            { x => x.GroupCredits, student.GroupCredits }
+        };
+        var dialog = await DialogService.ShowAsync<LoadCreditDialog>("Kredi yükle", parameters,
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true });
+        if ((await dialog.Result) is { Canceled: false }) await Load();
     }
-
-    // YENİ METOT: MANUEL DERS EKLEME
-    private async Task OpenManualBookingDialog(MyStudentDto student)
-    {
-        var parameters = new DialogParameters();
-        parameters.Add("StudentId", student.StudentId);
-        
-        // Mobilde Tam Ekran, Masaüstünde Normal
-        var options = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true };
-        
-        var dialog = await DialogService.ShowAsync<ManualBookingDialog>("Manuel Ders", parameters, options);
-        var result = await dialog.Result;
-
-        if (!result.Canceled)
-        {
-            // Ders eklendi, listeleri güncelle
-            await LoadStudentLessons(student.StudentId);
-            await LoadStudents(); // Kredi düştüğü için bunu da yenile
-        }
-    }
-
-    private async Task OpenEditDialog(MyStudentDto student)
-    {
-        var parameters = new DialogParameters<StudentEditDialog> { { x => x.Student, student } };
-        var dialog = await DialogService.ShowAsync<StudentEditDialog>("Düzenle", parameters);
-        if (!(await dialog.Result).Canceled) await LoadStudents();
-    }
-
-    public class StudentLessonDto { public int Id { get; set; } public DateTime StartTime { get; set; } public DateTime EndTime { get; set; } public string Type { get; set; } = "Private"; public string Title { get; set; } }
 }

@@ -1,50 +1,41 @@
-using KirikkaleTenisAkademi.Infrastructure;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.IdentityModel.Tokens;
-using Microsoft.OpenApi.Models;
 using System.Text;
 using KirikkaleTenisAkademi.API;
 using KirikkaleTenisAkademi.Domain.Entities;
+using KirikkaleTenisAkademi.Infrastructure;
+using KirikkaleTenisAkademi.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
-
-// Postgresql timestamp sorunu için fix
-AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
+using Microsoft.IdentityModel.Tokens;
+using Microsoft.OpenApi.Models;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // ==========================================
-// 1. AYARLAR VE SERVİSLER
+// 1. SERVİSLER
 // ==========================================
 
-// 🔴 DÜZELTME 1: CORS Politikası (Frontend'e Özel)
-// "AllowAll" yerine Web projenin adresine özel izin veriyoruz.
-// Bu sayede "Preflight Redirect" hatalarını engelleriz.
+// CORS: yalnızca web uygulamasının adresi. Geliştirmede ek adresler "Cors:AllowedOrigins" ile verilebilir.
+var allowedOrigins = new List<string> { AppConstants.WebBaseUrl };
+// Site hem www'li hem www'siz adresten açılabildiği için ikisine de izin verilir.
+allowedOrigins.Add(AppConstants.WebBaseUrl.Replace("://www.", "://"));
+allowedOrigins.AddRange(builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? Array.Empty<string>());
+
 builder.Services.AddCors(options =>
 {
-    options.AddPolicy("MySecurePolicy",
-        builder =>
-        {
-            builder
-                .WithOrigins(
-                    // "https://www.winnertenis.com", 
-                    // "https://winnertenis.com"
-                    AppConstants.WebBaseUrl
-                )
-                .AllowAnyMethod()
-                .AllowAnyHeader();
-        });
+    options.AddPolicy("WebClient", policy => policy
+        .WithOrigins(allowedOrigins.Distinct().ToArray())
+        .AllowAnyMethod()
+        .AllowAnyHeader());
 });
 
-// Controller Desteği
 builder.Services.AddControllers();
 
-// Swagger Ayarları
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(option =>
 {
-    option.SwaggerDoc("v1", new OpenApiInfo { Title = "Kirikkale Tenis Akademi API", Version = "v1" });
-    
+    option.SwaggerDoc("v1", new OpenApiInfo { Title = "Winner Tenis API", Version = "v1" });
+
     option.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
     {
         In = ParameterLocation.Header,
@@ -52,31 +43,29 @@ builder.Services.AddSwaggerGen(option =>
         Name = "Authorization",
         Type = SecuritySchemeType.ApiKey
     });
-    
+
     option.AddSecurityRequirement(new OpenApiSecurityRequirement
     {
         {
             new OpenApiSecurityScheme
             {
-                Reference = new OpenApiReference
-                {
-                    Type = ReferenceType.SecurityScheme,
-                    Id = "Bearer"
-                }
+                Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "Bearer" }
             },
-            new string[] { }
+            Array.Empty<string>()
         }
     });
 });
 
-// Altyapı Katmanı
 builder.Services.AddInfrastructure(builder.Configuration);
 
-// JWT Auth Ayarları
+// JWT: gizli anahtar yapılandırmadan gelmek zorundadır; kodda varsayılan anahtar tutulmaz.
 var jwtSettings = builder.Configuration.GetSection("JwtSettings");
-// Eğer secret key boşsa patlamaması için varsayılan bir değer atayalım (Production'da tehlikeli ama dev için ok)
-var secretStr = jwtSettings["Secret"] ?? "bu_varsayilan_cok_gizli_bir_anahtardir_en_az_32_karakter"; 
-var secretKey = Encoding.UTF8.GetBytes(secretStr);
+var jwtSecret = jwtSettings["Secret"];
+if (string.IsNullOrWhiteSpace(jwtSecret) || Encoding.UTF8.GetByteCount(jwtSecret) < 32)
+{
+    throw new InvalidOperationException(
+        "JwtSettings:Secret tanımlı değil ya da 32 bayttan kısa. appsettings.json, kullanıcı gizli anahtarları ya da ortam değişkeni (JwtSettings__Secret) ile tanımlayın.");
+}
 
 builder.Services.AddAuthentication(options =>
 {
@@ -93,7 +82,7 @@ builder.Services.AddAuthentication(options =>
         ValidateIssuerSigningKey = true,
         ValidIssuer = jwtSettings["Issuer"],
         ValidAudience = jwtSettings["Audience"],
-        IssuerSigningKey = new SymmetricSecurityKey(secretKey)
+        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecret))
     };
 });
 
@@ -101,109 +90,99 @@ builder.Services.AddAuthorization();
 
 var app = builder.Build();
 
+// ==========================================
+// 2. VERİTABANI GÜNCELLEME
+// ==========================================
 using (var scope = app.Services.CreateScope())
 {
-    var services = scope.ServiceProvider;
+    var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
     try
     {
-        // DbContext'i bul (Adı AppDbContext ise)
-        // using Infrastructure.Persistence; ve using Microsoft.EntityFrameworkCore; eklemeyi unutma
-        var context = services.GetRequiredService<KirikkaleTenisAkademi.Infrastructure.Persistence.AppDbContext>();
-        
-        // Veritabanı yoksa oluşturur, varsa eksik migrationları yapar
-        context.Database.Migrate(); 
+        scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.Migrate();
     }
     catch (Exception ex)
     {
-        var logger = services.GetRequiredService<ILogger<Program>>();
-        logger.LogError(ex, "Veritabanı güncellenirken bir hata oluştu (Migration Error).");
+        logger.LogError(ex, "Veritabanı güncellenirken hata oluştu (migration).");
     }
 }
 
-
 // ==========================================
-// 2. MIDDLEWARE KATMANI (SIRALAMA ÇOK ÖNEMLİ)
+// 3. MIDDLEWARE
 // ==========================================
 
-// if (app.Environment.IsDevelopment())
-// {
+// Swagger yalnızca geliştirme ortamında açıktır.
+if (app.Environment.IsDevelopment())
+{
     app.UseSwagger();
     app.UseSwaggerUI();
-// }
-
-// 🔴 Loglama Middleware (En başta dursun ki her şeyi görelim)
-app.Use(async (context, next) =>
-{
-    Console.WriteLine($"🌍 GELEN İSTEK: {context.Request.Method} {context.Request.Path}");
-    await next();
-});
+}
 
 app.UseStaticFiles();
-
-// HTTPS Yönlendirmesi
 app.UseHttpsRedirection();
 
-// 🔴 DÜZELTME 2: CORS Middleware'i (Authentication'dan ÖNCE olmalı)
-// Yukarıda tanımladığımız "AllowWeb" politikasını kullan.
-app.UseCors("MySecurePolicy");
-
+app.UseCors("WebClient"); // Authentication'dan önce olmalı
 app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
 
 // ==========================================
-// 3. SEED DATA (OTOMATİK VERİ OLUŞTURMA)
+// 4. BAŞLANGIÇ VERİSİ (roller ve ilk yönetici)
 // ==========================================
 using (var scope = app.Services.CreateScope())
 {
-    try 
+    var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
+    try
     {
         var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
         var userManager = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
 
-        string[] roles = { "Admin", "Coach", "Student" };
-        foreach (var role in roles)
+        foreach (var role in new[] { "Admin", "Coach", "Student" })
         {
             if (!await roleManager.RoleExistsAsync(role))
-            {
                 await roleManager.CreateAsync(new IdentityRole(role));
+        }
+
+        // İlk yönetici yalnızca sistemde hiç yönetici yoksa ve şifresi yapılandırmada verilmişse oluşturulur.
+        // (Seed:AdminEmail / Seed:AdminPassword — ortam değişkeni: Seed__AdminPassword)
+        var admins = await userManager.GetUsersInRoleAsync("Admin");
+        if (admins.Count == 0)
+        {
+            var adminEmail = app.Configuration["Seed:AdminEmail"] ?? "admin@tenis.com";
+            var adminPassword = app.Configuration["Seed:AdminPassword"];
+
+            if (string.IsNullOrWhiteSpace(adminPassword))
+            {
+                logger.LogWarning("Sistemde yönetici yok ve Seed:AdminPassword tanımlı değil; yönetici hesabı oluşturulmadı.");
             }
-        }
-
-        var adminEmail = "admin@tenis.com";
-        var existingAdmin = await userManager.FindByEmailAsync(adminEmail);
-        
-        if (existingAdmin != null)
-        {
-            // Mevcut admin varsa ellemiyoruz (Silmek bazen veri kaybı yaratabilir, development için silebilirsin ama productionda riskli)
-            // Eğer şifreyi unuttuysan delete satırını açabilirsin.
-             // await userManager.DeleteAsync(existingAdmin); 
-        }
-        else
-        {
-            var newAdmin = new AppUser() 
+            else
             {
-                UserName = "admin",
-                Email = adminEmail,
-                FirstName = "Sistem", 
-                LastName = "Yöneticisi", 
-                EmailConfirmed = true,
-                LessonCredits = 9999,
-                SecurityStamp = Guid.NewGuid().ToString()
-            };
+                var newAdmin = new AppUser
+                {
+                    UserName = "admin",
+                    Email = adminEmail,
+                    FirstName = "Sistem",
+                    LastName = "Yöneticisi",
+                    EmailConfirmed = true
+                };
 
-            var createResult = await userManager.CreateAsync(newAdmin, "Admin123!"); 
-            if (createResult.Succeeded)
-            {
-                await userManager.AddToRoleAsync(newAdmin, "Admin");
-                Console.WriteLine(">>> ✅ ADMIN OLUŞTURULDU: admin@tenis.com / Admin123!");
+                var createResult = await userManager.CreateAsync(newAdmin, adminPassword);
+                if (createResult.Succeeded)
+                {
+                    await userManager.AddToRoleAsync(newAdmin, "Admin");
+                    logger.LogInformation("İlk yönetici hesabı oluşturuldu: {Email}", adminEmail);
+                }
+                else
+                {
+                    logger.LogError("Yönetici hesabı oluşturulamadı: {Errors}",
+                        string.Join(", ", createResult.Errors.Select(e => e.Description)));
+                }
             }
         }
     }
     catch (Exception ex)
     {
-        Console.WriteLine($">>> SEED DATA HATASI: {ex.Message}");
+        logger.LogError(ex, "Başlangıç verisi oluşturulurken hata.");
     }
 }
 

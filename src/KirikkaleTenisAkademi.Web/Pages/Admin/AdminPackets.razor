@@ -1,229 +1,111 @@
-﻿@page "/admin/packets"
+@page "/admin/packets"
+@attribute [Authorize(Roles = "Admin")]
 @using KirikkaleTenisAkademi.Domain.Entities
 @using KirikkaleTenisAkademi.Domain.Enums
-@using System.Net.Http.Json
-@using KirikkaleTenisAkademi.Web.Shared
-@attribute [Authorize(Roles = "Admin")]
 @inject HttpClient Http
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
-@inject NavigationManager Navigation
 
-<MudContainer MaxWidth="MaxWidth.Large" Class="mb-16 page-container">
+<div class="page">
+    <PageHeader Title="Paketler" Subtitle="Akademide satılan paketler. Satıştaki paketler öğrencilere görünür ve kredi yüklerken seçilebilir.">
+        <Actions>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => Edit(null))">Paket ekle</MudButton>
+        </Actions>
+    </PageHeader>
 
-    <div class="d-flex justify-space-between align-center mb-6 header-section">
-        <div>
-            <MudText Typo="Typo.h4" Color="Color.Primary" Class="fw-bold page-title">Paket Yönetimi</MudText>
-            <MudText Typo="Typo.body2" Class="text-muted page-subtitle">Ders paketlerini kategorilere göre yönetin.</MudText>
-        </div>
-        <MudButton Variant="Variant.Filled"
-                   StartIcon="@Icons.Material.Filled.Add"
-                   Color="Color.Primary"
-                   Href="/admin/add-packet"
-                   Class="add-btn">
-            Yeni Paket Ekle
-        </MudButton>
-    </div>
-
-    <MudTabs Elevation="2" Rounded="true" ApplyEffectsToContainer="true" PanelClass="pa-4" Color="Color.Primary" Centered="true">
-
-        <MudTabPanel Text="Bireysel Özel Dersler" Icon="@Icons.Material.Filled.Person">
-            @RenderPacketList(LessonType.Private)
-        </MudTabPanel>
-
-        <MudTabPanel Text="Grup Dersleri" Icon="@Icons.Material.Filled.Groups">
-            @RenderPacketList(LessonType.Group)
-        </MudTabPanel>
-
-    </MudTabs>
-
-</MudContainer>
-
-@code {
-// ORTAK RENDER PARÇASI
-RenderFragment RenderPacketList(LessonType type) => __builder =>
-{
-var currentPackets = _packets.Where(x => x.Type == type).ToList();
-
-@if (_loading)
-{
-<MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="my-4"/>
-}
-else if (!currentPackets.Any())
-{
-<MudAlert Severity="Severity.Info" Class="mt-4">Bu kategoride henüz paket oluşturulmamış.</MudAlert>
-}
-else
-{
-<MudHidden Breakpoint="Breakpoint.SmAndDown">
-    <MudTable Items="@currentPackets" Hover="true" Striped="true" Elevation="0" Class="rounded-lg mt-4">
-        <HeaderContent>
-            <MudTh>Paket Adı</MudTh>
-            <MudTh>Fiyat</MudTh>
-            <MudTh>Kredi</MudTh>
-            <MudTh>Durum</MudTh>
-            <MudTh Style="text-align:right">İşlemler</MudTh>
-        </HeaderContent>
-        <RowTemplate Context="packet">
-            <MudTd>
-                <div class="d-flex flex-column">
-                    <MudText Typo="Typo.body1" Class="fw-bold">@packet.Name</MudText>
-                    <MudText Typo="Typo.caption" Class="text-muted">@packet.Description</MudText>
-                </div>
-            </MudTd>
-            <MudTd>
-                <MudChip T="string" Color="Color.Success" Variant="Variant.Outlined" Size="Size.Small">@packet.Price.ToString("N0") ₺</MudChip>
-            </MudTd>
-            <MudTd>
-                <div class="d-flex align-center">
-                    <MudIcon Icon="@Icons.Material.Filled.Stars" Size="Size.Small" Color="Color.Warning" Class="mr-1"/>
-                    @packet.CreditAmount Ders
-                </div>
-            </MudTd>
-            <MudTd>
-                <MudSwitch T="bool" Value="@packet.IsActive" Color="Color.Primary" ValueChanged="@((bool val) => ToggleStatus(packet))" Label="@(packet.IsActive ? "Satışta" : "Pasif")" />
-            </MudTd>
-            <MudTd Style="text-align:right">
-                <MudTooltip Text="Düzenle">
-                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" OnClick="@(() => EditPacket(packet))" />
-                </MudTooltip>
-                <MudTooltip Text="Sil">
-                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" OnClick="@(() => DeletePacket(packet))" />
-                </MudTooltip>
-            </MudTd>
-        </RowTemplate>
-    </MudTable>
-</MudHidden>
-
-<MudHidden Breakpoint="Breakpoint.MdAndUp">
-    <div class="d-flex flex-column gap-3 mt-4">
-        @foreach (var packet in currentPackets)
-        {
-        <MudPaper Elevation="2" Class="pa-4 rounded-xl d-flex flex-column gap-2">
-            <div class="d-flex justify-space-between align-start">
-                <div>
-                    <MudText Typo="Typo.subtitle1" Class="fw-bold">@packet.Name</MudText>
-                    <MudText Typo="Typo.caption" Class="text-muted">@packet.Description</MudText>
-                </div>
-                <MudChip T="string" Color="Color.Success" Size="Size.Small" Variant="Variant.Filled" Class="fw-bold">@packet.Price.ToString("N0") ₺</MudChip>
-            </div>
-
-            <MudDivider Class="my-2"/>
-
-            <div class="d-flex align-center gap-4">
-                <div class="d-flex align-center">
-                    <MudIcon Icon="@Icons.Material.Filled.Stars" Size="Size.Small" Color="Color.Warning" Class="mr-1"/>
-                    <MudText Typo="Typo.body2"><b>@packet.CreditAmount</b> Kredi</MudText>
-                </div>
-                <div class="d-flex align-center">
-                    <MudIcon Icon="@(packet.Type == LessonType.Group ? Icons.Material.Filled.Groups : Icons.Material.Filled.Person)" Size="Size.Small" Color="Color.Info" Class="mr-1"/>
-                    <MudText Typo="Typo.body2">@(packet.Type == LessonType.Group ? "Grup" : "Özel")</MudText>
-                </div>
-            </div>
-
-            <div class="d-flex justify-space-between align-center mt-2 pa-2 rounded-lg" style="background-color: #f9f9f9;">
-                <MudSwitch T="bool" Value="@packet.IsActive" Color="Color.Primary" ValueChanged="@((bool val) => ToggleStatus(packet))" Label="@(packet.IsActive ? "Satışta" : "Pasif")" Class="ma-0"/>
-
-                <div>
-                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small" OnClick="@(() => EditPacket(packet))" />
-                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => DeletePacket(packet))" />
-                </div>
-            </div>
-        </MudPaper>
-        }
-    </div>
-</MudHidden>
-}
-};
-}
-
-<style>
-    .page-container { margin-top: 120px; }
-    .fw-bold { font-weight: 700 !important; }
-
-    @@media (max-width: 960px) {
-        .page-container { margin-top: 80px !important; }
-        .header-section { flex-direction: column; align-items: flex-start !important; gap: 1rem; }
-        .page-title { font-size: 1.5rem !important; }
-        .page-subtitle { font-size: 0.9rem !important; }
-        .add-btn { width: 100% !important; padding: 10px !important; }
+    @if (_packets == null)
+    {
+        <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
     }
-</style>
+    else if (!_packets.Any())
+    {
+        <div class="card">
+            <EmptyState Icon="@Icons.Material.Outlined.LocalOffer" Title="Henüz paket tanımlanmadı" Text="İlk paketi ekleyerek başlayın.">
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="@(() => Edit(null))">Paket ekle</MudButton>
+            </EmptyState>
+        </div>
+    }
+    else
+    {
+        <div class="grid grid-3">
+            @foreach (var p in _packets)
+            {
+                var packet = p;
+                var isGroup = packet.Type == LessonType.Group;
+                <article class="card packet @(isGroup ? "is-group" : "") @(packet.IsActive ? "" : "is-passive")">
+                    <div class="row" style="justify-content:space-between;">
+                        <span class="pill @(isGroup ? "pill-group" : "")">@(isGroup ? "Grup dersi" : "Özel ders")</span>
+                        <span class="pill @(packet.IsActive ? "" : "pill-neutral")">@(packet.IsActive ? "Satışta" : "Pasif")</span>
+                    </div>
+                    <div class="packet-credits num">@packet.CreditAmount<small>ders</small></div>
+                    <div>
+                        <h2 class="card-title">@packet.Name</h2>
+                        @if (!string.IsNullOrWhiteSpace(packet.Description)) { <p class="muted" style="margin:0;">@packet.Description</p> }
+                    </div>
+                    <div class="grow"></div>
+                    <div class="packet-price num">@Tr.Money(packet.Price)</div>
+                    <div class="row" style="justify-content:space-between;">
+                        <MudSwitch T="bool" Value="@packet.IsActive" ValueChanged="@((bool _) => Toggle(packet))" Color="Color.Primary" Label="Satışta" />
+                        <div>
+                            <MudIconButton Icon="@Icons.Material.Outlined.Edit" OnClick="@(() => Edit(packet))" aria-label="Paketi düzenle" />
+                            <MudIconButton Icon="@Icons.Material.Outlined.Delete" Color="Color.Error" OnClick="@(() => Delete(packet))" aria-label="Paketi sil" />
+                        </div>
+                    </div>
+                </article>
+            }
+        </div>
+    }
+</div>
 
 @code {
-private List<LessonPacket> _packets = new();
-private bool _loading = true;
+    private List<LessonPacket>? _packets;
 
-protected override async Task OnInitializedAsync()
-{
-await LoadPackets();
-}
+    protected override async Task OnInitializedAsync() => await Load();
 
-private async Task LoadPackets()
-{
-_loading = true;
-try
-{
-var result = await Http.GetFromJsonAsync<List<LessonPacket>>("api/LessonPackets");
-if (result != null)
-{
-_packets = result.OrderBy(p => p.Price).ToList();
-}
-}
-catch { Snackbar.Add("Paketler yüklenemedi.", Severity.Error); }
-finally { _loading = false; }
-}
+    private async Task Load()
+    {
+        try { _packets = await Http.GetFromJsonAsync<List<LessonPacket>>("api/LessonPackets/all") ?? new(); }
+        catch
+        {
+            _packets ??= new();
+            Snackbar.Add("Paketler yüklenemedi.", Severity.Error);
+        }
+    }
 
-// --- YENİ EKLENEN EDİT METODU ---
-private async Task EditPacket(LessonPacket packet)
-{
-var parameters = new DialogParameters<EditPacketDialog> { { x => x.Packet, packet } };
+    private async Task Edit(LessonPacket? packet)
+    {
+        var parameters = new DialogParameters<EditPacketDialog> { { x => x.Packet, packet } };
+        var dialog = await DialogService.ShowAsync<EditPacketDialog>(packet == null ? "Paket ekle" : "Paketi düzenle", parameters,
+            new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, CloseButton = true });
+        if ((await dialog.Result) is { Canceled: false }) await Load();
+    }
 
-var options = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true };
+    private async Task Toggle(LessonPacket packet)
+    {
+        try
+        {
+            var response = await Http.PutAsync($"api/LessonPackets/{packet.Id}/toggle-status", null);
+            if (response.IsSuccessStatusCode) Snackbar.Add(packet.IsActive ? "Paket satıştan kaldırıldı." : "Paket satışa alındı.", Severity.Success);
+            else Snackbar.Add(await response.ReadErrorAsync(), Severity.Error);
+        }
+        catch { Snackbar.Add("Sunucuya ulaşılamadı.", Severity.Error); }
+        await Load();
+    }
 
-var dialog = await DialogService.ShowAsync<EditPacketDialog>("Düzenle", parameters, options);
-var result = await dialog.Result;
+    private async Task Delete(LessonPacket packet)
+    {
+        var confirm = await DialogService.ShowMessageBox("Paketi sil",
+            $"\"{packet.Name}\" silinsin mi? Daha önce yüklenen krediler ve geçmiş kayıtları etkilenmez. Yalnızca satıştan kaldırmak için \"Satışta\" anahtarını kapatabilirsiniz.",
+            yesText: "Paketi sil", cancelText: "Vazgeç");
+        if (confirm != true) return;
 
-if (!result.Canceled)
-{
-// Kayıt başarılıysa listeyi yenile
-await LoadPackets();
-}
-}
-// ---------------------------------
-
-private async Task ToggleStatus(LessonPacket packet)
-{
-try
-{
-var response = await Http.PutAsync($"api/LessonPackets/{packet.Id}/toggle-status", null);
-if (response.IsSuccessStatusCode)
-{
-packet.IsActive = !packet.IsActive;
-StateHasChanged();
-Snackbar.Add($"Durum güncellendi.", Severity.Info);
-}
-else Snackbar.Add("Hata.", Severity.Error);
-}
-catch { Snackbar.Add("Sunucu hatası.", Severity.Error); }
-}
-
-private async Task DeletePacket(LessonPacket packet)
-{
-bool? result = await DialogService.ShowMessageBox("Sil", $"'{packet.Name}' silinsin mi?", yesText: "Sil", cancelText: "İptal");
-if (result == true)
-{
-try
-{
-var response = await Http.DeleteAsync($"api/LessonPackets/{packet.Id}");
-if (response.IsSuccessStatusCode)
-{
-_packets.Remove(packet);
-Snackbar.Add("Silindi.", Severity.Success);
-}
-else Snackbar.Add("Hata.", Severity.Error);
-}
-catch { Snackbar.Add("Sunucu hatası.", Severity.Error); }
-}
-}
+        try
+        {
+            var response = await Http.DeleteAsync($"api/LessonPackets/{packet.Id}");
+            if (response.IsSuccessStatusCode) Snackbar.Add("Paket silindi.", Severity.Success);
+            else Snackbar.Add(await response.ReadErrorAsync(), Severity.Error);
+        }
+        catch { Snackbar.Add("Sunucuya ulaşılamadı.", Severity.Error); }
+        await Load();
+    }
 }

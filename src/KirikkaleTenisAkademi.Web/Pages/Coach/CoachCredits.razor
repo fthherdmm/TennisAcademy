@@ -1,0 +1,42 @@
+@page "/coach/credits"
+@attribute [Authorize(Roles = "Coach")]
+@inject HttpClient Http
+
+<div class="page page-narrow">
+    <PageHeader Title="Kredi yüklemelerim" Subtitle="Öğrencilere yüklediğiniz paketler ve telafi kredileri.">
+        <Actions>
+            <MudButton Href="/coach/students" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add">Kredi yükle</MudButton>
+        </Actions>
+    </PageHeader>
+
+    @if (_items != null && _items.Any())
+    {
+        <div class="grid grid-2 mb-4">
+            <div class="card stat"><span class="stat-value num">@_monthPackets</span><span class="stat-label">Bu ay yüklenen paket</span></div>
+            <div class="card stat"><span class="stat-value num">@Tr.Money(_monthTotal)</span><span class="stat-label">Bu ayki paket tutarı</span></div>
+        </div>
+    }
+
+    <div class="card card-pad-0">
+        <CreditHistoryList Items="_items" ShowStudent="true" ShowBalance="false" ShowPrice="true"
+                           EmptyTitle="Henüz kredi yüklemediniz" EmptyText="Öğrenciler sayfasından bir öğrenci seçip paket yükleyebilirsiniz." />
+    </div>
+</div>
+
+@code {
+    private List<CreditTransactionDto>? _items;
+    private int _monthPackets;
+    private decimal _monthTotal;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _items = await Http.GetFromJsonAsync<List<CreditTransactionDto>>("api/Credits/performed-by-me?take=300") ?? new(); }
+        catch { _items = new(); }
+
+        var now = AcademyClock.Now;
+        var thisMonth = _items.Where(t => t.Type == "PacketLoad"
+            && AcademyClock.ToLocal(t.Date).Year == now.Year && AcademyClock.ToLocal(t.Date).Month == now.Month).ToList();
+        _monthPackets = thisMonth.Count;
+        _monthTotal = thisMonth.Sum(t => t.PacketPrice ?? 0);
+    }
+}

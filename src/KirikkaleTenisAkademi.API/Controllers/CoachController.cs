@@ -1,11 +1,13 @@
-﻿using KirikkaleTenisAkademi.Domain.Entities;
+using KirikkaleTenisAkademi.Domain.Entities;
 using KirikkaleTenisAkademi.Domain.Enums;
 using KirikkaleTenisAkademi.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
+using KirikkaleTenisAkademi.Application.Common;
 using KirikkaleTenisAkademi.Application.DTOs;
+using KirikkaleTenisAkademi.Application.Interfaces;
 using KirikkaleTenisAkademi.Web.Models;
 using Microsoft.AspNetCore.Identity;
 
@@ -18,12 +20,16 @@ namespace KirikkaleTenisAkademi.API.Controllers
     {
         private readonly AppDbContext _context;
         private readonly UserManager<AppUser> _userManager;
+        private readonly ICreditService _credits;
 
-        public CoachController(AppDbContext context, UserManager<AppUser> userManager)
+        public CoachController(AppDbContext context, UserManager<AppUser> userManager, ICreditService credits)
         {
             _context = context;
             _userManager = userManager;
+            _credits = credits;
         }
+
+        private static string CoachName(Coach coach) => $"{coach.FirstName} {coach.LastName}".Trim();
 
         // ==========================================
         // 1. TAKVİMİM (Liste Görünümü)
@@ -131,33 +137,23 @@ namespace KirikkaleTenisAkademi.API.Controllers
             if (coach == null) return Unauthorized("Koç profili bulunamadı.");
 
             var booking = await _context.LessonBookings
-                .Include(b => b.Student) 
+                .Include(b => b.Student)
                 .FirstOrDefaultAsync(b => b.Id == bookingId);
 
             if (booking == null) return NotFound("Ders bulunamadı.");
+            if (booking.CoachId != coach.Id) return BadRequest("Size ait olmayan bir dersi iptal edemezsiniz.");
+            if (booking.Status == BookingStatus.Cancelled) return BadRequest("Ders zaten iptal edilmiş.");
 
-            if (booking.CoachId != coach.Id)
-                return BadRequest("Size ait olmayan bir dersi iptal edemezsiniz.");
-
-            using var transaction = await _context.Database.BeginTransactionAsync();
-            try
+            booking.Status = BookingStatus.Cancelled;
+            if (booking.Student != null)
             {
-                if (booking.Student != null) booking.Student.LessonCredits += 1;
-                booking.Status = BookingStatus.Cancelled;
-
-                await _context.SaveChangesAsync();
-                await transaction.CommitAsync();
-
-                return Ok(new { message = "Ders iptal edildi ve iade yapıldı." });
+                _credits.Apply(booking.Student, LessonType.Private, +1, CreditTransactionType.Refund, userId, CoachName(coach),
+                    $"Eğitmen iptali (özel ders): {AcademyClock.ToLocal(booking.StartTime):dd.MM.yyyy HH:mm}");
             }
-            catch (Exception ex)
-            {
-                await transaction.RollbackAsync();
-                return StatusCode(500, new { message = "Hata oluştu.", error = ex.Message });
-            }
+
+            await _context.SaveChangesAsync();
+            return Ok(new { message = "Ders iptal edildi ve kredi iade edildi." });
         }
-        
-        // CoachController.cs içine ekle:
 
         [HttpPost("cancel-group-lesson/{groupLessonId}")]
         public async Task<IActionResult> CancelGroupLesson(int groupLessonId)
@@ -166,46 +162,24 @@ namespace KirikkaleTenisAkademi.API.Controllers
             var coach = await _context.Coaches.FirstOrDefaultAsync(c => c.AppUserId == userId);
             if (coach == null) return Unauthorized();
 
-            // 1. Grup Dersini ve Kayıtlı Öğrenciyi Bul
             var groupLesson = await _context.GroupLessons
-                .Include(g => g.Registrations) // Kayıtlı öğrenciyi bulmak için
+                .Include(g => g.Registrations).ThenInclude(r => r.Student)
                 .FirstOrDefaultAsync(g => g.Id == groupLessonId);
 
             if (groupLesson == null) return NotFound("Grup dersi bulunamadı.");
+            if (groupLesson.CoachId != coach.Id) return BadRequest("Size ait olmayan bir dersi iptal edemezsiniz.");
 
-            // 2. Güvenlik: Bu ders bu hocanın mı?
-            if (groupLesson.CoachId != coach.Id)
-                return BadRequest("Size ait olmayan bir dersi iptal edemezsiniz.");
-
-            // 3. İŞLEM (Dersi Sil ve İade Et)
-            using var transaction = await _context.Database.BeginTransactionAsync();
-            try
+            // Derse kayıtlı herkese kredisi iade edilir.
+            foreach (var registration in groupLesson.Registrations)
             {
-                // Eğer derse kayıtlı bir öğrenci varsa (ki olmak zorunda), kredisini iade et
-                var registration = groupLesson.Registrations.FirstOrDefault();
-                if (registration != null)
-                {
-                    var student = await _userManager.FindByIdAsync(registration.StudentId);
-                    if (student != null)
-                    {
-                        student.GroupCredits += groupLesson.CreditCost; // Kredi İade
-                        await _userManager.UpdateAsync(student);
-                    }
-                }
-
-                // Grup Dersini Komple Sil (Cascade ile registration da silinir)
-                _context.GroupLessons.Remove(groupLesson);
-
-                await _context.SaveChangesAsync();
-                await transaction.CommitAsync();
-
-                return Ok(new { message = "Grup dersi iptal edildi ve kredi iade edildi." });
+                if (registration.Student == null) continue;
+                _credits.Apply(registration.Student, LessonType.Group, groupLesson.CreditCost, CreditTransactionType.Refund, userId, CoachName(coach),
+                    $"Eğitmen iptali (grup dersi): {AcademyClock.ToLocal(groupLesson.StartTime):dd.MM.yyyy HH:mm}");
             }
-            catch (Exception ex)
-            {
-                await transaction.RollbackAsync();
-                return StatusCode(500, "İşlem sırasında hata: " + ex.Message);
-            }
+
+            _context.GroupLessons.Remove(groupLesson); // kayıtlar cascade ile silinir
+            await _context.SaveChangesAsync();
+            return Ok(new { message = "Grup dersi iptal edildi ve kredi iade edildi." });
         }
 
         // ==========================================
@@ -251,21 +225,8 @@ namespace KirikkaleTenisAkademi.API.Controllers
             var coach = await _context.Coaches.FirstOrDefaultAsync(c => c.AppUserId == userId);
             if (coach == null) return Unauthorized("Koç profili bulunamadı.");
 
-            DateTime startUtc, endUtc;
-            try 
-            {
-                string timeZoneId = System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(System.Runtime.InteropServices.OSPlatform.Windows) 
-                    ? "Turkey Standard Time" : "Europe/Istanbul";
-                TimeZoneInfo trTimeZone = TimeZoneInfo.FindSystemTimeZoneById(timeZoneId);
-
-                startUtc = TimeZoneInfo.ConvertTimeToUtc(request.StartTime, trTimeZone);
-                endUtc = TimeZoneInfo.ConvertTimeToUtc(request.EndTime, trTimeZone);
-            }
-            catch
-            {
-                startUtc = request.StartTime.AddHours(-3);
-                endUtc = request.EndTime.AddHours(-3);
-            }
+            var startUtc = AcademyClock.NormalizeToUtc(request.StartTime);
+            var endUtc = AcademyClock.NormalizeToUtc(request.EndTime);
 
             if (startUtc < DateTime.UtcNow) return BadRequest("Geçmiş bir tarihi kapatamazsınız.");
             if (endUtc <= startUtc) return BadRequest("Bitiş saati hatalı.");
@@ -413,20 +374,9 @@ namespace KirikkaleTenisAkademi.API.Controllers
         }
         
         // ==========================================
-        // KREDİ İADESİ VE PORTFOLYO
+        // ÖĞRENCİ PORTFOLYOSU
+        // (Kredi yükleme işlemleri CreditsController'dadır.)
         // ==========================================
-        [HttpPost("grant-credit")]
-        [Authorize(Roles = "Coach")]
-        public async Task<IActionResult> GrantCredit([FromBody] GrantCreditRequest request)
-        {
-            var student = await _userManager.FindByIdAsync(request.StudentId);
-            if (student == null) return NotFound("Öğrenci bulunamadı.");
-
-            student.LessonCredits += request.Amount;
-            await _userManager.UpdateAsync(student);
-            return Ok(new { message = "Kredi yüklendi." });
-        }
-        
         [HttpGet("my-students-portfolio")]
         public async Task<IActionResult> GetMyStudentsPortfolio()
         {
@@ -445,6 +395,7 @@ namespace KirikkaleTenisAkademi.API.Controllers
                         Email = user.Email,
                         ProfileImageUrl = user.ProfileImageUrl,
                         CurrentCredits = user.LessonCredits,
+                        GroupCredits = user.GroupCredits,
                         TCKN = user.TCKN,
                         Phone = user.PhoneNumber,
                         BirthDate = user.BirthDate,
@@ -538,7 +489,8 @@ namespace KirikkaleTenisAkademi.API.Controllers
         public async Task<IActionResult> UpdateStudentProfile([FromBody] UpdateStudentStatsDto model)
         {
             var student = await _userManager.FindByIdAsync(model.StudentId);
-            if (student == null) return NotFound("Öğrenci bulunamadı.");
+            // Eğitmen yalnızca öğrenci hesaplarının sporcu bilgilerini düzenleyebilir.
+            if (student == null || !await _userManager.IsInRoleAsync(student, "Student")) return NotFound("Öğrenci bulunamadı.");
 
             student.Height = model.Height;
             student.Weight = model.Weight;
@@ -575,123 +527,92 @@ namespace KirikkaleTenisAkademi.API.Controllers
             var coach = await _context.Coaches.FirstOrDefaultAsync(c => c.AppUserId == userId);
             if (coach == null) return Unauthorized("Koç bulunamadı.");
 
-            // 1. Öğrenciyi Bul
-            var student = await _userManager.FindByIdAsync(request.StudentId);
+            var student = await _context.Users.FirstOrDefaultAsync(u => u.Id == request.StudentId);
             if (student == null) return NotFound("Öğrenci bulunamadı.");
 
-            // 2. Zaman Ayarı (Türkiye Saati -> UTC)
-            DateTime startUtc, endUtc;
-            try 
-            {
-                // Windows ve Linux uyumlu TimeZone alma
-                string timeZoneId = System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(System.Runtime.InteropServices.OSPlatform.Windows) 
-                    ? "Turkey Standard Time" : "Europe/Istanbul";
-                TimeZoneInfo trTimeZone = TimeZoneInfo.FindSystemTimeZoneById(timeZoneId);
+            var startUtc = AcademyClock.NormalizeToUtc(request.StartTime);
+            var endUtc = AcademyClock.NormalizeToUtc(request.EndTime);
 
-                // Frontend'den gelen tarih yerel ise UTC'ye çeviriyoruz
-                startUtc = TimeZoneInfo.ConvertTimeToUtc(request.StartTime, trTimeZone);
-                endUtc = TimeZoneInfo.ConvertTimeToUtc(request.EndTime, trTimeZone);
-            }
-            catch
-            {
-                // Fallback (Manuel -3 saat)
-                startUtc = request.StartTime.AddHours(-3);
-                endUtc = request.EndTime.AddHours(-3);
-            }
-
+            if (endUtc <= startUtc) return BadRequest("Bitiş saati başlangıçtan sonra olmalıdır.");
             if (startUtc < DateTime.UtcNow) return BadRequest("Geçmiş zamana ders ekleyemezsiniz.");
 
-            // 3. ÇAKIŞMA KONTROLÜ (Öğrenci o saatte dolu mu?)
+            var isGroup = string.Equals(request.Type, "Group", StringComparison.OrdinalIgnoreCase);
+            if (!isGroup && !string.Equals(request.Type, "Private", StringComparison.OrdinalIgnoreCase))
+                return BadRequest("Geçersiz ders tipi.");
+
+            // Öğrenci o saatte dolu mu?
             var studentBusyPrivate = await _context.LessonBookings
-                .AnyAsync(b => b.StudentId == student.Id && b.Status != BookingStatus.Cancelled && 
-                               ((b.StartTime < endUtc && b.EndTime > startUtc)));
-
+                .AnyAsync(b => b.StudentId == student.Id && b.Status != BookingStatus.Cancelled && b.Status != BookingStatus.Rejected
+                               && b.StartTime < endUtc && b.EndTime > startUtc);
             var studentBusyGroup = await _context.GroupLessonRegistrations
-                .Include(r => r.GroupLesson)
-                .AnyAsync(r => r.StudentId == student.Id && 
-                               ((r.GroupLesson.StartTime < endUtc && r.GroupLesson.EndTime > startUtc)));
-
+                .AnyAsync(r => r.StudentId == student.Id && r.GroupLesson.IsActive
+                               && r.GroupLesson.StartTime < endUtc && r.GroupLesson.EndTime > startUtc);
             if (studentBusyPrivate || studentBusyGroup)
-            {
                 return BadRequest("Öğrencinin bu saat aralığında başka bir dersi var.");
-            }
 
-            // 4. KOÇ MÜSAİTLİK KONTROLÜ (İsteğe bağlı, koç kendi üstüne çakışan ders yazabilir mi? 
-            // Genelde yazabilmeli (manuel override), o yüzden burayı esnek bırakıyoruz ama uyarı olarak frontend'e dönebiliriz.)
+            // Koçun kendi takviminde çakışma var mı?
+            var coachBusyPrivate = await _context.LessonBookings
+                .AnyAsync(b => b.CoachId == coach.Id && b.Status != BookingStatus.Cancelled && b.Status != BookingStatus.Rejected
+                               && b.StartTime < endUtc && b.EndTime > startUtc);
+            var coachBusyGroup = await _context.GroupLessons
+                .AnyAsync(g => g.CoachId == coach.Id && g.IsActive && g.StartTime < endUtc && g.EndTime > startUtc);
+            if (coachBusyPrivate || coachBusyGroup)
+                return BadRequest("Bu saat aralığında takviminizde başka bir ders var.");
 
-            // 5. İŞLEM (Transaction ile Kredi Düşme ve Ders Oluşturma)
+            var slotText = AcademyClock.ToLocal(startUtc).ToString("dd.MM.yyyy HH:mm");
+
             using var transaction = await _context.Database.BeginTransactionAsync();
             try
             {
-                if (request.Type == "Private")
+                if (isGroup)
                 {
-                    // --- BİREYSEL DERS ---
-                    if (student.LessonCredits < 1) 
-                        return BadRequest("Öğrencinin yeterli BİREYSEL ders kredisi yok.");
+                    _credits.Apply(student, LessonType.Group, -1, CreditTransactionType.Booking, userId, CoachName(coach),
+                        $"Eğitmenin eklediği grup dersi: {slotText}");
 
-                    // Kredi Düş
-                    student.LessonCredits -= 1;
-                    await _userManager.UpdateAsync(student);
-
-                    // Ders Oluştur
-                    var booking = new LessonBooking
+                    _context.GroupLessons.Add(new GroupLesson
                     {
                         CoachId = coach.Id,
-                        StudentId = student.Id,
+                        Title = string.IsNullOrWhiteSpace(request.Title) ? $"{student.FirstName} {student.LastName} (Grup)" : request.Title.Trim(),
                         StartTime = startUtc,
                         EndTime = endUtc,
-                        Status = BookingStatus.Confirmed, // Direkt onaylı
-                        CreatedDate = DateTime.UtcNow
-                    };
-                    _context.LessonBookings.Add(booking);
-                }
-                else if (request.Type == "Group")
-                {
-                    // --- GRUP DERSİ ---
-                    if (student.GroupCredits < 1)
-                        return BadRequest("Öğrencinin yeterli GRUP ders kredisi yok.");
-
-                    // Kredi Düş
-                    student.GroupCredits -= 1;
-                    await _userManager.UpdateAsync(student);
-
-                    // Yeni Bir Grup Dersi Oluştur
-                    var groupLesson = new GroupLesson
-                    {
-                        CoachId = coach.Id,
-                        Title = request.Title ?? "Grup Dersi (Manuel)",
-                        StartTime = startUtc,
-                        EndTime = endUtc,
-                        Capacity = 4, // Varsayılan kapasite
+                        Capacity = 4,
                         CreditCost = 1,
-                        IsActive = true
-                    };
-                    _context.GroupLessons.Add(groupLesson);
-                    await _context.SaveChangesAsync(); // ID oluşması için kaydet
-
-                    // Öğrenciyi Bu Gruba Kaydet
-                    var registration = new GroupLessonRegistration
-                    {
-                        GroupLessonId = groupLesson.Id,
-                        StudentId = student.Id,
-                        RegistrationDate = DateTime.UtcNow
-                    };
-                    _context.GroupLessonRegistrations.Add(registration);
+                        IsActive = true,
+                        Registrations = new List<GroupLessonRegistration>
+                        {
+                            new GroupLessonRegistration { StudentId = student.Id, RegistrationDate = DateTime.UtcNow }
+                        }
+                    });
                 }
                 else
                 {
-                    return BadRequest("Geçersiz ders tipi.");
+                    _credits.Apply(student, LessonType.Private, -1, CreditTransactionType.Booking, userId, CoachName(coach),
+                        $"Eğitmenin eklediği özel ders: {slotText}");
+
+                    _context.LessonBookings.Add(new LessonBooking
+                    {
+                        CoachId = coach.Id,
+                        StudentId = student.Id,
+                        StartTime = startUtc,
+                        EndTime = endUtc,
+                        Status = BookingStatus.Confirmed,
+                        CreatedDate = DateTime.UtcNow
+                    });
                 }
 
                 await _context.SaveChangesAsync();
                 await transaction.CommitAsync();
-
-                return Ok(new { message = "Ders başarıyla oluşturuldu ve kredi tahsil edildi." });
+                return Ok(new { message = "Ders oluşturuldu ve 1 kredi düşüldü." });
             }
-            catch (Exception ex)
+            catch (CreditException ex)
             {
                 await transaction.RollbackAsync();
-                return StatusCode(500, "İşlem sırasında hata oluştu: " + ex.Message);
+                return BadRequest("Öğrencinin kredisi yetersiz. " + ex.Message);
+            }
+            catch (Exception)
+            {
+                await transaction.RollbackAsync();
+                return StatusCode(500, "Ders oluşturulamadı. Lütfen tekrar deneyin.");
             }
         }
     }

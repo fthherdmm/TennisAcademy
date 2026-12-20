@@ -1,0 +1,63 @@
+@* Eğitmenin takviminde bir saat aralığını kapatması. *@
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <DialogContent>
+        <dl class="kv mb-4">
+            <dt>Tarih</dt><dd>@Tr.LongDate(Start)</dd>
+            <dt>Başlangıç</dt><dd>@Start.ToString("HH:mm")</dd>
+        </dl>
+        <div class="form-grid">
+            <MudSelect T="int" @bind-Value="_hours" Label="Süre" Variant="Variant.Outlined">
+                @for (int h = 1; h <= MaxHours; h++)
+                {
+                    var hours = h;
+                    <MudSelectItem Value="@hours">@hours saat (@Start.AddHours(hours).ToString("HH:mm")'a kadar)</MudSelectItem>
+                }
+            </MudSelect>
+            <MudTextField @bind-Value="_reason" Label="Neden (isteğe bağlı)" Placeholder="Örn. izin, turnuva" Variant="Variant.Outlined" MaxLength="200"
+                          HelperText="Öğrenciler nedeni görmez; yalnızca saatin kapalı olduğunu görür." />
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => MudDialog.Cancel())" Disabled="_busy">Vazgeç</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Submit" Disabled="_busy">@(_busy ? "Kaydediliyor…" : "Saati kapat")</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = default!;
+    /// <summary>Akademi saatiyle başlangıç.</summary>
+    [Parameter] public DateTime Start { get; set; }
+    [Parameter] public int LastHour { get; set; } = 22;
+
+    private int _hours = 1;
+    private string? _reason;
+    private bool _busy;
+
+    private int MaxHours => Math.Max(1, LastHour - Start.Hour);
+
+    private async Task Submit()
+    {
+        _busy = true;
+        try
+        {
+            var response = await Http.PostAsJsonAsync("api/Coach/block-time", new BlockTimeRequest
+            {
+                StartTime = AcademyClock.ToUtc(Start),
+                EndTime = AcademyClock.ToUtc(Start.AddHours(_hours)),
+                Reason = string.IsNullOrWhiteSpace(_reason) ? null : _reason.Trim()
+            });
+
+            if (response.IsSuccessStatusCode)
+            {
+                Snackbar.Add("Saat kapatıldı.", Severity.Success);
+                MudDialog.Close(DialogResult.Ok(true));
+            }
+            else Snackbar.Add(await response.ReadErrorAsync(), Severity.Error);
+        }
+        catch { Snackbar.Add("Sunucuya ulaşılamadı.", Severity.Error); }
+        finally { _busy = false; }
+    }
+}

@@ -1,0 +1,45 @@
+@page "/credits"
+@attribute [Authorize(Roles = "Student")]
+@inject HttpClient Http
+@inject CreditState Balance
+@implements IDisposable
+
+<div class="page page-narrow">
+    <PageHeader Title="Kredilerim" Subtitle="Bakiyen ve tüm kredi hareketlerin." />
+
+    <div class="grid grid-2">
+        <div class="credit credit-private">
+            <div class="stat"><span class="stat-value num">@Balance.LessonCredits</span><span class="stat-label">Özel ders kredisi</span></div>
+            <MudIcon Icon="@Icons.Material.Filled.Person" />
+        </div>
+        <div class="credit credit-group">
+            <div class="stat"><span class="stat-value num">@Balance.GroupCredits</span><span class="stat-label">Grup dersi kredisi</span></div>
+            <MudIcon Icon="@Icons.Material.Filled.Groups" />
+        </div>
+    </div>
+
+    <div class="note mt-4">
+        <MudIcon Icon="@Icons.Material.Outlined.Info" />
+        <div>Kredi, akademide satın aldığınız paket karşılığında eğitmeniniz tarafından yüklenir. <a href="/packets">Paketleri incele</a></div>
+    </div>
+
+    <h2 class="section-title mt-section">Hareketler</h2>
+    <div class="card card-pad-0">
+        <CreditHistoryList Items="_items" EmptyText="Paket yüklendiğinde ve ders aldığınızda burada görünür." />
+    </div>
+</div>
+
+@code {
+    private List<CreditTransactionDto>? _items;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Balance.Changed += Refresh;
+        _ = Balance.RefreshAsync();
+        try { _items = await Http.GetFromJsonAsync<List<CreditTransactionDto>>("api/Credits/my") ?? new(); }
+        catch { _items = new(); }
+    }
+
+    private void Refresh() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Balance.Changed -= Refresh;
+}

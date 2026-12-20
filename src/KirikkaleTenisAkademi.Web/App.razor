@@ -1,16 +1,38 @@
-﻿<CascadingAuthenticationState>
+<CascadingAuthenticationState>
     <Router AppAssembly="@typeof(App).Assembly">
         <Found Context="routeData">
             <AuthorizeRouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)">
                 <NotAuthorized>
-                    <p>Üzgünüm, bu sayfayı görmeye yetkiniz yok.</p>
+                    @if (context.User.Identity?.IsAuthenticated == true)
+                    {
+                        <div class="page page-narrow">
+                            <div class="card empty">
+                                <MudIcon Icon="@Icons.Material.Outlined.Lock" />
+                                <div class="empty-title">Bu sayfayı görüntüleme yetkiniz yok</div>
+                                <MudButton Href="/" Variant="Variant.Filled" Color="Color.Primary">Ana sayfaya dön</MudButton>
+                            </div>
+                        </div>
+                    }
+                    else
+                    {
+                        <RedirectToLogin />
+                    }
                 </NotAuthorized>
+                <Authorizing>
+                    <div class="page"><MudProgressLinear Indeterminate="true" Color="Color.Primary" /></div>
+                </Authorizing>
             </AuthorizeRouteView>
         </Found>
         <NotFound>
-            <PageTitle>Bulunamadı</PageTitle>
+            <PageTitle>Sayfa bulunamadı · Winner Tenis</PageTitle>
             <LayoutView Layout="@typeof(MainLayout)">
-                <p role="alert">Aradığınız sayfa tenis kortlarında bulunamadı.</p>
+                <div class="page page-narrow">
+                    <div class="card empty" role="alert">
+                        <MudIcon Icon="@Icons.Material.Outlined.SportsTennis" />
+                        <div class="empty-title">Top dışarıda: aradığınız sayfa bulunamadı</div>
+                        <MudButton Href="/" Variant="Variant.Filled" Color="Color.Primary">Ana sayfaya dön</MudButton>
+                    </div>
+                </div>
             </LayoutView>
         </NotFound>
     </Router>
