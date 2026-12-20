@@ -1,4 +1,4 @@
-﻿using KirikkaleTenisAkademi.Domain.Entities;
+using KirikkaleTenisAkademi.Domain.Entities;
 using KirikkaleTenisAkademi.Domain.Enums;
 using KirikkaleTenisAkademi.Infrastructure.Persistence;
 using KirikkaleTenisAkademi.Web.Models; // DTO'nun olduğu namespace (veya Application.DTOs)
@@ -169,7 +169,10 @@ namespace KirikkaleTenisAkademi.API.Controllers
 
                     // Acil Durum
                     EmergencyContactName = user.EmergencyContactName,
-                    EmergencyContactPhone = user.EmergencyContactPhone
+                    EmergencyContactPhone = user.EmergencyContactPhone,
+
+                    LessonCredits = user.LessonCredits,
+                    GroupCredits = user.GroupCredits
                 });
             }
         
@@ -191,6 +194,16 @@ namespace KirikkaleTenisAkademi.API.Controllers
             using var transaction = await _context.Database.BeginTransactionAsync();
             try
             {
+                // 0. Grup dersi kayıtlarını ve tek kişilik grup derslerini sil
+                var registrations = await _context.GroupLessonRegistrations
+                    .Include(r => r.GroupLesson).ThenInclude(g => g.Registrations)
+                    .Where(r => r.StudentId == id).ToListAsync();
+                foreach (var reg in registrations)
+                {
+                    if (reg.GroupLesson.Registrations.Count <= 1) _context.GroupLessons.Remove(reg.GroupLesson);
+                    else _context.GroupLessonRegistrations.Remove(reg);
+                }
+
                 // 1. Öğrenci rezervasyonlarını sil
                 var studentBookings = await _context.LessonBookings.Where(b => b.StudentId == id).ToListAsync();
                 if (studentBookings.Any()) _context.LessonBookings.RemoveRange(studentBookings);
@@ -205,8 +218,15 @@ namespace KirikkaleTenisAkademi.API.Controllers
                     var unavailabilities = await _context.CoachUnavailabilities.Where(u => u.CoachId == coach.Id).ToListAsync();
                     _context.CoachUnavailabilities.RemoveRange(unavailabilities);
 
+                    var coachGroupLessons = await _context.GroupLessons.Where(g => g.CoachId == coach.Id).ToListAsync();
+                    _context.GroupLessons.RemoveRange(coachGroupLessons);
+
                     _context.Coaches.Remove(coach);
                 }
+
+                // 2b. Öğrencinin maç kayıtlarını sil
+                var matches = await _context.Matches.Where(m => m.Player1Id == id || m.Player2Id == id).ToListAsync();
+                _context.Matches.RemoveRange(matches);
 
                 // 3. Rolleri sil
                 var userRoles = await _context.UserRoles.Where(ur => ur.UserId == id).ToListAsync();

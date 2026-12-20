@@ -1,4 +1,4 @@
-﻿using System.IdentityModel.Tokens.Jwt;
+using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
 using KirikkaleTenisAkademi.Application.Interfaces; // E-posta servisi için
@@ -291,10 +291,10 @@ namespace KirikkaleTenisAkademi.API.Controllers
                 return BadRequest("Lütfen e-posta adresinizi giriniz.");
 
             var user = await _userManager.FindByEmailAsync(model.Email);
-            // Güvenlik gereği "Böyle bir kullanıcı yok" demek yerine "Eğer kayıtlıysa mail gönderildi" demek daha doğrudur
-            // ama geliştirme aşamasında kolaylık olsun diye şimdilik direkt hatayı dönüyoruz.
-            if (user == null) 
-                return BadRequest("Bu e-posta adresiyle kayıtlı bir kullanıcı bulunamadı.");
+            // Hesabın var olup olmadığı dışarıya sızdırılmaz: her durumda aynı yanıt döner.
+            const string genericMessage = "Bu e-posta adresi kayıtlıysa şifre sıfırlama bağlantısı gönderildi.";
+            if (user == null)
+                return Ok(new { message = genericMessage });
 
             // Token oluştur
             var token = await _userManager.GeneratePasswordResetTokenAsync(user);
@@ -302,7 +302,7 @@ namespace KirikkaleTenisAkademi.API.Controllers
 
             // Frontend'deki Şifre Sıfırlama Sayfasının Linki
             var frontendUrl = AppConstants.WebBaseUrl; 
-            var resetLink = $"{frontendUrl}/reset-password?email={model.Email}&token={encodedToken}";
+            var resetLink = $"{frontendUrl}/reset-password?email={WebUtility.UrlEncode(user.Email)}&token={encodedToken}";
 
             var subject = "Kırıkkale Tenis Akademi - Şifre Sıfırlama";
             var body = $@"
@@ -313,7 +313,7 @@ namespace KirikkaleTenisAkademi.API.Controllers
 
             await _emailService.SendEmailAsync(user.Email, subject, body);
 
-            return Ok(new { message = "Şifre sıfırlama bağlantısı e-posta adresinize gönderildi." });
+            return Ok(new { message = genericMessage });
         }
 
         // ==========================================

@@ -1,4 +1,3 @@
-﻿using System.Security.Claims;
 using KirikkaleTenisAkademi.Domain.Entities;
 using KirikkaleTenisAkademi.Domain.Enums;
 using KirikkaleTenisAkademi.Infrastructure.Persistence;
@@ -19,7 +18,7 @@ namespace KirikkaleTenisAkademi.API.Controllers
             _context = context;
         }
 
-        // 1. Paketleri Listele (Herkes görebilir)
+        // 1. Satıştaki paketler (herkes görebilir; satış akademide elden yapılır)
         [HttpGet]
         public async Task<ActionResult<IEnumerable<LessonPacket>>> GetPackets()
         {
@@ -28,6 +27,14 @@ namespace KirikkaleTenisAkademi.API.Controllers
                 .ToListAsync();
         }
         
+        // Pasif paketler dahil tümü (yönetim ekranı için)
+        [HttpGet("all")]
+        [Authorize(Roles = "Admin")]
+        public async Task<ActionResult<IEnumerable<LessonPacket>>> GetAllPackets()
+        {
+            return await _context.LessonPackets.OrderBy(p => p.Type).ThenBy(p => p.Price).ToListAsync();
+        }
+
         [HttpPost]
         [Authorize(Roles = "Admin")] // Sadece Admin ekleyebilir
         public async Task<ActionResult<LessonPacket>> CreatePacket(LessonPacket packet)
@@ -67,41 +74,6 @@ namespace KirikkaleTenisAkademi.API.Controllers
             return NoContent(); // 204 Başarılı ve içerik yok
         }
 
-        // 2. Paket Satın Al (Kredi Yükle)
-        [HttpPost("purchase/{packetId}")]
-        [Authorize(Roles = "Student")] 
-        public async Task<IActionResult> PurchasePacket(int packetId)
-        {
-            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
-            // AppUser kullandığımız için _context.Users yerine _userManager veya cast işlemi gerekebilir
-            // En temizi AppUser cast etmektir:
-            var user = await _context.Users.OfType<AppUser>().FirstOrDefaultAsync(u => u.Id == userId);
-        
-            var packet = await _context.LessonPackets.FindAsync(packetId);
-
-            if (user == null || packet == null) return NotFound("Kullanıcı veya paket bulunamadı.");
-            if (!packet.IsActive) return BadRequest("Bu paket artık satışta değil.");
-
-            // ⚠️ DÜZELTME: Paket tipine göre doğru bakiyeyi artır
-            if (packet.Type == LessonType.Group)
-            {
-                user.GroupCredits += packet.CreditAmount;
-            }
-            else
-            {
-                user.LessonCredits += packet.CreditAmount;
-            }
-        
-            await _context.SaveChangesAsync();
-
-            return Ok(new 
-            { 
-                message = $"{packet.Name} başarıyla alındı.", 
-                newLessonBalance = user.LessonCredits,
-                newGroupBalance = user.GroupCredits
-            });
-        }
-        
         [HttpPut("{id}")]
         [Authorize(Roles = "Admin")]
         public async Task<IActionResult> UpdatePacket(int id, [FromBody] LessonPacket packet)

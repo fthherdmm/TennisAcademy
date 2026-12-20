@@ -1,4 +1,4 @@
-﻿using KirikkaleTenisAkademi.Application.Interfaces;
+using KirikkaleTenisAkademi.Application.Interfaces;
 using KirikkaleTenisAkademi.Domain.Entities;
 using KirikkaleTenisAkademi.Infrastructure.Persistence;
 using KirikkaleTenisAkademi.Infrastructure.Services;
@@ -13,7 +13,7 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
-        // 1. PostgreSQL Bağlantısı
+        // 1. Veritabanı (MSSQL)
         services.AddDbContext<AppDbContext>(options =>
             options.UseSqlServer(configuration.GetConnectionString("DefaultConnection")));
 
@@ -36,10 +36,9 @@ public static class DependencyInjection
         // 3. Auth Servisini Kaydet
         services.AddScoped<IAuthService, AuthService>();
 
-        // 4. Ödeme Servisini Kaydet (BURAYA EKLİYORUZ) ✅
-        services.AddScoped<IPaymentService, PaymentService>();
 
         services.AddScoped<IEmailService, SmtpEmailService>();
+        services.AddScoped<ICreditService, CreditService>();
         return services;
     }
 }
