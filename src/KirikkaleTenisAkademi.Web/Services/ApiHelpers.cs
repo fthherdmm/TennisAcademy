@@ -10,8 +10,9 @@ namespace KirikkaleTenisAkademi.Web.Services
         /// </summary>
         public static async Task<string> ReadErrorAsync(this HttpResponseMessage response, string fallback = "İşlem tamamlanamadı. Lütfen tekrar deneyin.")
         {
-            if ((int)response.StatusCode == 401) return "Oturumunuz sona ermiş. Lütfen tekrar giriş yapın.";
             if ((int)response.StatusCode == 403) return "Bu işlem için yetkiniz yok.";
+            // 401: API bir açıklama gönderdiyse (ör. giriş ekranı) o gösterilir; boşsa oturum düşmüştür.
+            if ((int)response.StatusCode == 401) fallback = "Oturumunuz sona ermiş. Lütfen tekrar giriş yapın.";
 
             string body;
             try { body = (await response.Content.ReadAsStringAsync()).Trim(); }

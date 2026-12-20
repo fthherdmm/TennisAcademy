@@ -17,6 +17,8 @@ var builder = WebApplication.CreateBuilder(args);
 
 // CORS: yalnızca web uygulamasının adresi. Geliştirmede ek adresler "Cors:AllowedOrigins" ile verilebilir.
 var allowedOrigins = new List<string> { AppConstants.WebBaseUrl };
+// Site hem www'li hem www'siz adresten açılabildiği için ikisine de izin verilir.
+allowedOrigins.Add(AppConstants.WebBaseUrl.Replace("://www.", "://"));
 allowedOrigins.AddRange(builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? Array.Empty<string>());
 
 builder.Services.AddCors(options =>

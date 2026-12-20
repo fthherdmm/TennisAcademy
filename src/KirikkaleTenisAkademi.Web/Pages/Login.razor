@@ -62,6 +62,7 @@
         _needsConfirmation = false;
         try
         {
+            _model.Email = _model.Email.Trim();
             var response = await Http.PostAsJsonAsync("api/Auth/login", _model);
             if (response.IsSuccessStatusCode)
             {
@@ -75,7 +76,8 @@
             }
             else
             {
-                _error = await response.ReadErrorAsync("E-posta ya da şifre hatalı.");
+                _error = await response.ReadErrorAsync();
+                if (_error.StartsWith("Oturumunuz")) _error = "E-posta ya da şifre hatalı.";
                 _needsConfirmation = _error.Contains("doğrula", StringComparison.OrdinalIgnoreCase);
             }
         }

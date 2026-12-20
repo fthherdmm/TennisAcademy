@@ -91,7 +91,7 @@ API aşağıdaki ayarları bekler (ortam değişkeni, user-secrets ya da `appset
 | `ConnectionStrings:DefaultConnection` | SQL Server bağlantı cümlesi |
 | `JwtSettings:Secret` | En az 32 karakterlik imza anahtarı. Tanımlı değilse API açılmaz. |
 | `JwtSettings:Issuer`, `JwtSettings:Audience` | JWT bilgileri |
-| `EmailSettings:*` | E-posta doğrulama ve şifre sıfırlama için SMTP bilgileri |
+| `EmailSettings:SmtpServer`, `Port`, `SenderEmail`, `SenderName`, `Password` | E-posta doğrulama ve şifre sıfırlama için SMTP bilgileri. Port 465 ise doğrudan SSL, diğer portlarda (ör. 587) STARTTLS kullanılır. Kullanıcı adı gönderen adresten farklıysa `EmailSettings:UserName` verilebilir. |
 | `Seed:AdminPassword` | İsteğe bağlı. Sistemde hiç yönetici yoksa ilk yönetici bu şifreyle oluşturulur (`Seed:AdminEmail`, varsayılan `admin@tenis.com`). |
 | `Cors:AllowedOrigins` | İsteğe bağlı. Ek izinli istemci adresleri (dizi). |
 

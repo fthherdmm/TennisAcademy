@@ -489,7 +489,8 @@ namespace KirikkaleTenisAkademi.API.Controllers
         public async Task<IActionResult> UpdateStudentProfile([FromBody] UpdateStudentStatsDto model)
         {
             var student = await _userManager.FindByIdAsync(model.StudentId);
-            if (student == null) return NotFound("Öğrenci bulunamadı.");
+            // Eğitmen yalnızca öğrenci hesaplarının sporcu bilgilerini düzenleyebilir.
+            if (student == null || !await _userManager.IsInRoleAsync(student, "Student")) return NotFound("Öğrenci bulunamadı.");
 
             student.Height = model.Height;
             student.Weight = model.Weight;

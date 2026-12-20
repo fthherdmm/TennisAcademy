@@ -8,6 +8,7 @@
         @if (_doneMessage != null)
         {
             <EmptyState Icon="@Icons.Material.Outlined.MarkEmailRead" Title="Kaydınız alındı" Text="@_doneMessage">
+                <p class="muted" style="margin:0 0 12px;">E-posta birkaç dakika içinde gelmezse gereksiz (spam) klasörüne bakın ya da giriş ekranından yeniden isteyin.</p>
                 <MudButton Href="/login" Variant="Variant.Filled" Color="Color.Primary">Giriş ekranına git</MudButton>
             </EmptyState>
         }
@@ -22,13 +23,11 @@
                     <MudTextField @bind-Value="_model.FirstName" For="@(() => _model.FirstName)" Label="Ad" Variant="Variant.Outlined" autocomplete="given-name" />
                     <MudTextField @bind-Value="_model.LastName" For="@(() => _model.LastName)" Label="Soyad" Variant="Variant.Outlined" autocomplete="family-name" />
                     <MudTextField @bind-Value="_model.Email" For="@(() => _model.Email)" Label="E-posta" Variant="Variant.Outlined" InputType="InputType.Email" autocomplete="email" />
-                    <MudTextField @bind-Value="_model.UserName" For="@(() => _model.UserName)" Label="Kullanıcı adı" Variant="Variant.Outlined" autocomplete="username" />
                     <MudTextField @bind-Value="_model.PhoneNumber" For="@(() => _model.PhoneNumber)" Label="Telefon" Variant="Variant.Outlined" InputType="InputType.Telephone" Placeholder="05xx xxx xx xx" autocomplete="tel" />
                     <MudDatePicker @bind-Date="_model.BirthDate" For="@(() => _model.BirthDate)" Label="Doğum tarihi" Variant="Variant.Outlined"
                                    MaxDate="DateTime.Today" OpenTo="OpenTo.Year" DateFormat="dd.MM.yyyy" Editable="true" Placeholder="gg.aa.yyyy" />
                     <MudTextField @bind-Value="_model.TCKN" For="@(() => _model.TCKN)" Label="T.C. kimlik no" Variant="Variant.Outlined" MaxLength="11"
                                   InputMode="InputMode.numeric" HelperText="Sporcu kaydı için gereklidir." />
-                    <span></span>
                     <PasswordField @bind-Value="_model.Password" For="@(() => _model.Password)" HelperText="En az 6 karakter" Autocomplete="new-password" />
                     <PasswordField @bind-Value="_model.ConfirmPassword" For="@(() => _model.ConfirmPassword)" Label="Şifre (tekrar)" Autocomplete="new-password" />
                 </div>
@@ -60,6 +59,7 @@
         _error = null;
         try
         {
+            _model.Email = _model.Email.Trim();
             var response = await Http.PostAsJsonAsync("api/Auth/register", _model);
             if (response.IsSuccessStatusCode)
                 _doneMessage = await response.ReadMessageAsync("Lütfen e-posta adresinize gelen bağlantıya tıklayarak hesabınızı doğrulayın.");
