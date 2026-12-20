@@ -1,238 +1,115 @@
-﻿@page "/coach/schedule"
-@using KirikkaleTenisAkademi.Web.Models
-@using KirikkaleTenisAkademi.Web.Shared.Components
-@using System.Net.Http.Json
+@page "/coach/schedule"
 @attribute [Authorize(Roles = "Coach")]
-@inject HttpClient HttpClient
+@inject HttpClient Http
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
 
-<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mb-16 page-container">
+<div class="page">
+    <PageHeader Title="Takvimim" Subtitle="Derslerini gör, müsait olmadığın saatleri kapat." />
 
-    <div class="d-flex flex-wrap align-center justify-space-between mb-4 gap-4 header-section">
-        <div>
-            <MudText Typo="Typo.h4" Color="Color.Primary" Style="font-weight: 800;" Class="page-title">📅 Ajanda Yönetimi</MudText>
-            <MudText Typo="Typo.body2" Class="text-muted page-subtitle">Müsaitlik durumunuzu yönetin.</MudText>
-        </div>
-
-        <div class="d-flex gap-2 flex-wrap legend-chips">
-            <MudChip T="string" Icon="@Icons.Material.Filled.Person" Size="Size.Small" style="background-color:#E8F5E9; color:#2E7D32;" Class="ma-0">Özel</MudChip>
-            <MudChip T="string" Icon="@Icons.Material.Filled.Groups" Size="Size.Small" style="background-color:#E1F5FE; color:#0277BD;" Class="ma-0">Grup</MudChip>
-            <MudChip T="string" Icon="@Icons.Material.Filled.Block" Size="Size.Small" Color="Color.Default" Variant="Variant.Filled" Class="ma-0">Kapalı</MudChip>
-        </div>
+    <div class="card">
+        @if (_slots == null)
+        {
+            <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+        }
+        else
+        {
+            <WeeklyScheduler Slots="_slots" OnSlotClicked="HandleSlotClick" FreeLabel="Açık" BusyClickable="true" EarliestFree="@AcademyClock.Now" />
+        }
     </div>
 
-    @if (_loading)
-    {
-        <div class="d-flex flex-column align-center justify-center py-12">
-            <MudProgressCircular Color="Color.Primary" Size="Size.Large" Indeterminate="true" />
-            <MudText Class="mt-4 text-muted">Program yükleniyor...</MudText>
-        </div>
-    }
-    else
-    {
-        <MudPaper Elevation="3" Class="pa-6 rounded-xl scheduler-paper">
-            <WeeklyScheduler 
-                StartHour="9" 
-                EndHour="22" 
-                BusySlots="@_calendarData" 
-                OnSlotClicked="HandleSlotClick" />
-        </MudPaper>
-    }
-</MudContainer>
-
-<style>
-    /* --- MASAÜSTÜ VARSAYILANLARI --- */
-    .page-container { margin-top: 120px; }
-    .text-muted { color: #616161; }
-    
-    /* --- 🔥 MOBİL UYUMLULUK 🔥 --- */
-    @@media (max-width: 960px) {
-        .page-container { margin-top: 80px !important; }
-        
-        /* Başlık Alanı */
-        .header-section { 
-            flex-direction: column; 
-            align-items: flex-start !important; 
-            gap: 0.5rem !important; 
-        }
-        
-        .page-title { font-size: 1.5rem !important; }
-        .page-subtitle { font-size: 0.85rem !important; }
-
-        /* Etiketler (Chips) */
-        .legend-chips {
-            width: 100%;
-            justify-content: flex-start;
-            margin-bottom: 0.5rem;
-        }
-
-        /* Takvim Kağıdı */
-        .scheduler-paper {
-            padding: 8px !important; /* pa-6 çok fazlaydı, 8px yaptık */
-            overflow: hidden; /* Taşmayı engelle */
-        }
-    }
-</style>
+    <div class="note mt-4">
+        <MudIcon Icon="@Icons.Material.Outlined.TouchApp" />
+        <div>Açık bir saate dokunarak kapatabilir, kapalı bir saate dokunarak yeniden açabilirsiniz. Bir derse dokunduğunuzda ayrıntıları ve iptal seçeneğini görürsünüz.</div>
+    </div>
+</div>
 
 @code {
-    private bool _loading = true;
-    private List<CoachScheduleItemDto> _scheduleItems = new();
-    private Dictionary<DateTime, (string Type, string Text)> _calendarData = new();
+    private List<CoachScheduleItemDto> _items = new();
+    private Dictionary<DateTime, ScheduleSlot>? _slots;
 
-    protected override async Task OnInitializedAsync()
-    {
-        await LoadData();
-    }
+    protected override async Task OnInitializedAsync() => await Load();
 
-    private async Task LoadData()
+    private async Task Load()
     {
-        _loading = true;
+        var slots = new Dictionary<DateTime, ScheduleSlot>();
         try
         {
-            var result = await HttpClient.GetFromJsonAsync<List<CoachScheduleItemDto>>("api/Coach/my-full-schedule");
-
-            if (result != null)
+            _items = await Http.GetFromJsonAsync<List<CoachScheduleItemDto>>("api/Coach/my-full-schedule") ?? new();
+            foreach (var item in _items)
             {
-                _scheduleItems = result.Select(x => {
-                    x.StartTime = x.StartTime.ToLocalTime();
-                    x.EndTime = x.EndTime.ToLocalTime();
-                    return x;
-                }).ToList();
-
-                RefreshCalendarData();
-            }
-        }
-        catch (Exception)
-        {
-            Snackbar.Add("Program verileri yüklenirken hata oluştu.", Severity.Error);
-        }
-        finally
-        {
-            _loading = false;
-        }
-    }
-
-    private void RefreshCalendarData()
-    {
-        _calendarData.Clear();
-        if (_scheduleItems == null) return;
-
-        foreach (var item in _scheduleItems)
-        {
-            var current = item.StartTime;
-            while (current < item.EndTime)
-            {
-                var key = new DateTime(current.Year, current.Month, current.Day, current.Hour, 0, 0);
-                
-                if (!_calendarData.ContainsKey(key))
+                var start = AcademyClock.ToLocal(item.StartTime);
+                var end = AcademyClock.ToLocal(item.EndTime);
+                var slot = item.Type switch
                 {
-                    string cssType = "MyBlock"; 
-                    string displayText = item.Title ?? "Kapalı";
-
-                    if (item.Type == "GroupLesson")
-                    {
-                        cssType = "GroupLesson"; 
-                        displayText = item.Title; 
-                    }
-                    else if (item.Type == "Lesson" || item.Type == "PrivateLesson")
-                    {
-                        cssType = "Lesson"; 
-                        displayText = item.Title; 
-                    }
-                    else if (item.Type == "Block")
-                    {
-                        cssType = "MyBlock"; 
-                        displayText = "Kapalı";
-                    }
-
-                    _calendarData.Add(key, (cssType, displayText));
-                }
-                current = current.AddHours(1);
-            }
-        }
-    }
-
-    private async Task HandleSlotClick(DateTime clickedTime)
-    {
-        if (clickedTime < DateTime.Now.AddHours(-1))
-        {
-             Snackbar.Add("Geçmiş zamana işlem yapamazsınız.", Severity.Warning);
-             return;
-        }
-
-        if (_calendarData.ContainsKey(clickedTime))
-        {
-            var record = _scheduleItems.FirstOrDefault(x => clickedTime >= x.StartTime && clickedTime < x.EndTime);
-
-            if (record != null)
-            {
-                if (record.Type == "Block")
-                {
-                    bool? result = await DialogService.ShowMessageBox(
-                        "Zamanı Aç", 
-                        $"{clickedTime:dd.MM HH:00} engeli kaldırılsın mı?", 
-                        yesText: "Evet", cancelText: "Vazgeç");
-
-                    if (result == true) await DeleteBlock(record.Id);
-                }
-                else if (record.Type == "Lesson" || record.Type == "GroupLesson")
-                {
-                    string label = record.Type == "GroupLesson" ? "Grup Dersi" : "Özel Ders";
-                    await DialogService.ShowMessageBox("Ders Bilgisi", 
-                        $"🎾 Tür: {label}\n👤 Başlık: {record.Title}\n⏰ Saat: {record.StartTime:HH:mm} - {record.EndTime:HH:mm}", 
-                        yesText: "Tamam");
-                }
-            }
-            return;
-        }
-
-        await OpenBlockDialog(clickedTime);
-    }
-
-    private async Task OpenBlockDialog(DateTime time)
-    {
-        var parameters = new DialogParameters();
-        parameters.Add("SelectedDate", time);
-        var options = new DialogOptions { CloseButton = true, MaxWidth = MaxWidth.Small, FullWidth = true };
-
-        var dialog = await DialogService.ShowAsync<BlockTimeDialog>("Bu Saati Kapat", parameters, options);
-        var result = await dialog.Result;
-
-        if (!result.Canceled)
-        {
-            Snackbar.Add("Saat kapatıldı.", Severity.Success);
-            await LoadData();
-        }
-    }
-
-    private async Task DeleteBlock(int id)
-    {
-        try
-        {
-            var response = await HttpClient.DeleteAsync($"api/Coach/unblock-time/{id}");
-            if (response.IsSuccessStatusCode)
-            {
-                Snackbar.Add("Zaman açıldı.", Severity.Success);
-                await LoadData();
-            }
-            else
-            {
-                Snackbar.Add("İşlem başarısız.", Severity.Error);
+                    "GroupLesson" => new ScheduleSlot(SlotKind.Group, item.Title ?? "Grup dersi", item.Id),
+                    "Block" => new ScheduleSlot(SlotKind.Blocked, string.IsNullOrWhiteSpace(item.Title) ? "Kapalı" : item.Title, item.Id),
+                    _ => new ScheduleSlot(SlotKind.Lesson, item.Title ?? "Özel ders", item.Id)
+                };
+                for (var t = new DateTime(start.Year, start.Month, start.Day, start.Hour, 0, 0); t < end; t = t.AddHours(1))
+                    slots.TryAdd(t, slot);
             }
         }
         catch
         {
-            Snackbar.Add("Hata.", Severity.Error);
+            Snackbar.Add("Takvim yüklenemedi.", Severity.Error);
         }
+        _slots = slots;
     }
-    
-    public class CoachScheduleItemDto
+
+    private async Task HandleSlotClick(DateTime time)
     {
-        public int Id { get; set; } 
-        public DateTime StartTime { get; set; }
-        public DateTime EndTime { get; set; }
-        public string Type { get; set; } 
-        public string Title { get; set; }
+        if (_slots != null && _slots.TryGetValue(time, out var slot))
+        {
+            var item = _items.FirstOrDefault(x => x.Id == slot.RecordId && KindOf(x.Type) == slot.Kind);
+            if (item == null) return;
+            var start = AcademyClock.ToLocal(item.StartTime);
+            var end = AcademyClock.ToLocal(item.EndTime);
+            var when = $"{Tr.LongDate(start)}, {start:HH:mm} – {end:HH:mm}";
+
+            if (slot.Kind == SlotKind.Blocked)
+            {
+                var open = await DialogService.ShowMessageBox("Kapalı saat", $"{when}\n{slot.Label}", yesText: "Saati aç", cancelText: "Kapat");
+                if (open == true) await Send(() => Http.DeleteAsync($"api/Coach/unblock-time/{item.Id}"), "Saat yeniden açıldı.");
+            }
+            else if (item.StartTime > DateTime.UtcNow)
+            {
+                var isGroup = slot.Kind == SlotKind.Group;
+                var cancel = await DialogService.ShowMessageBox(isGroup ? "Grup dersi" : "Özel ders",
+                    (MarkupString)$"<strong>{System.Net.WebUtility.HtmlEncode(slot.Label)}</strong><br />{when}<br /><br />Dersi iptal ederseniz kredi öğrenciye iade edilir.", yesText: "Dersi iptal et", cancelText: "Kapat");
+                if (cancel == true)
+                {
+                    var url = isGroup ? $"api/Coach/cancel-group-lesson/{item.Id}" : $"api/Coach/cancel-lesson/{item.Id}";
+                    await Send(() => Http.PostAsync(url, null), "Ders iptal edildi, kredi iade edildi.");
+                }
+            }
+            else
+            {
+                await DialogService.ShowMessageBox(slot.Kind == SlotKind.Group ? "Grup dersi" : "Özel ders", $"{slot.Label}\n{when}", yesText: "Tamam");
+            }
+            return;
+        }
+
+        var parameters = new DialogParameters<BlockTimeDialog> { { x => x.Start, time } };
+        var dialog = await DialogService.ShowAsync<BlockTimeDialog>("Saati kapat", parameters,
+            new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, CloseButton = true });
+        if ((await dialog.Result) is { Canceled: false }) await Load();
+    }
+
+    private static SlotKind KindOf(string type) => type switch { "GroupLesson" => SlotKind.Group, "Block" => SlotKind.Blocked, _ => SlotKind.Lesson };
+
+    private async Task Send(Func<Task<HttpResponseMessage>> call, string successMessage)
+    {
+        try
+        {
+            var response = await call();
+            if (response.IsSuccessStatusCode)
+            {
+                Snackbar.Add(successMessage, Severity.Success);
+                await Load();
+            }
+            else Snackbar.Add(await response.ReadErrorAsync(), Severity.Error);
+        }
+        catch { Snackbar.Add("Sunucuya ulaşılamadı.", Severity.Error); }
     }
 }

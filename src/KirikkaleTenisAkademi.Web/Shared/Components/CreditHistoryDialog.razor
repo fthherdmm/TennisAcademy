@@ -1,0 +1,25 @@
+@inject HttpClient Http
+
+<MudDialog>
+    <DialogContent>
+        <div style="margin:0 -24px;">
+            <CreditHistoryList Items="_items" />
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => MudDialog.Close())">Kapat</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter] public string StudentId { get; set; } = "";
+
+    private List<CreditTransactionDto>? _items;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _items = await Http.GetFromJsonAsync<List<CreditTransactionDto>>($"api/Credits/student/{StudentId}") ?? new(); }
+        catch { _items = new(); }
+    }
+}

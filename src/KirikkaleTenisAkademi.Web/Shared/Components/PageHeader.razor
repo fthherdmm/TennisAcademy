@@ -1,0 +1,28 @@
+@* Sayfa başlığı: üst başlık, açıklama ve sağda isteğe bağlı eylemler. *@
+<PageTitle>@Title · Winner Tenis</PageTitle>
+
+@if (!string.IsNullOrEmpty(BackHref))
+{
+    <a href="@BackHref" class="back-link"><MudIcon Icon="@Icons.Material.Filled.ChevronLeft" />@BackText</a>
+}
+<header class="page-head">
+    <div class="grow">
+        <h1 class="page-title">@Title</h1>
+        @if (!string.IsNullOrEmpty(Subtitle))
+        {
+            <p class="page-sub">@Subtitle</p>
+        }
+    </div>
+    @if (Actions != null)
+    {
+        <div class="row">@Actions</div>
+    }
+</header>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public string? Subtitle { get; set; }
+    [Parameter] public string? BackHref { get; set; }
+    [Parameter] public string BackText { get; set; } = "Geri";
+    [Parameter] public RenderFragment? Actions { get; set; }
+}

@@ -1,245 +1,145 @@
-﻿@page "/admin/users"
-@using KirikkaleTenisAkademi.Web.Models
-@using Microsoft.AspNetCore.Authorization
+@page "/admin/users"
 @attribute [Authorize(Roles = "Admin")]
 @inject HttpClient Http
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
 
-<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mb-16 page-container">
+<div class="page">
+    <PageHeader Title="Kullanıcılar" Subtitle="Öğrencilere kredi yükleyin, bilgilerini görün, hesapları yönetin.">
+        <Actions>
+            <MudButton Href="/admin/add-coach" Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.PersonAdd">Eğitmen ekle</MudButton>
+        </Actions>
+    </PageHeader>
 
-    <div class="mb-4 header-section">
-        <MudText Typo="Typo.h4" Color="Color.Primary" Style="font-weight: 800;" Class="page-title">👥 Kullanıcı Yönetimi</MudText>
-        <MudText Typo="Typo.body2" Class="text-muted page-subtitle">Tüm kayıtlı kullanıcıların listesi.</MudText>
+    <div class="row mb-4">
+        <MudTextField @bind-Value="_search" Placeholder="Ad, e-posta, telefon ya da T.C. no ile ara" Variant="Variant.Outlined" Immediate="true" Clearable="true"
+                      Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Outlined.Search" Class="grow" aria-label="Kullanıcı ara" />
+        <MudSelect T="string" @bind-Value="_role" Label="Rol" Variant="Variant.Outlined" Style="max-width:180px;">
+            <MudSelectItem Value="@("")">Tümü</MudSelectItem>
+            <MudSelectItem Value="@("Student")">Öğrenci</MudSelectItem>
+            <MudSelectItem Value="@("Coach")">Eğitmen</MudSelectItem>
+            <MudSelectItem Value="@("Admin")">Yönetici</MudSelectItem>
+        </MudSelect>
     </div>
 
-    <MudTextField @bind-Value="searchString"
-                  Placeholder="Ara (İsim, TC, Telefon, Email...)"
-                  Adornment="Adornment.Start"
-                  AdornmentIcon="@Icons.Material.Filled.Search"
-                  Variant="Variant.Outlined"
-                  Margin="Margin.Dense"
-                  Class="mb-4 bg-white rounded-lg"/>
-
-    @if (users == null)
-    {
-    <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="rounded-xl"/>
-    }
-    else
-    {
-    <MudHidden Breakpoint="Breakpoint.SmAndDown">
-        <MudPaper Elevation="4" Class="rounded-xl overflow-hidden">
-            <MudTable Items="@FilteredUsers" Hover="true" Striped="true" Dense="true" Elevation="0">
-                <HeaderContent>
-                    <MudTh>TC Kimlik</MudTh>
-                    <MudTh>Ad Soyad</MudTh>
-                    <MudTh>İletişim</MudTh>
-                    <MudTh>Fiziksel</MudTh>
-                    <MudTh>Roller</MudTh>
-                    <MudTh Style="text-align:center">İşlemler</MudTh>
-                </HeaderContent>
-
-                <RowTemplate>
-                    <MudTd DataLabel="TCKN">
-                        <MudChip T="string" Variant="Variant.Text" Size="Size.Small" Color="Color.Default">@context.TCKN</MudChip>
-                    </MudTd>
-
-                    <MudTd DataLabel="Ad Soyad">
-                        <div class="d-flex flex-column">
-                            <span style="font-weight:600">@context.FullName</span>
-                            <span style="font-size: 0.75rem; color: #757575;">@context.UserName</span>
+    <div class="card card-pad-0">
+        @if (_users == null)
+        {
+            <div class="pa-6"><MudProgressLinear Indeterminate="true" Color="Color.Primary" /></div>
+        }
+        else if (!Filtered.Any())
+        {
+            <EmptyState Icon="@Icons.Material.Outlined.PersonSearch" Title="Eşleşen kullanıcı yok" Text="Aramayı ya da rol filtresini değiştirin." />
+        }
+        else
+        {
+            <div class="list">
+                @foreach (var u in Filtered)
+                {
+                    var user = u;
+                    var isStudent = user.Roles.Contains("Student");
+                    <div class="list-row" style="flex-wrap:wrap;">
+                        <span class="avatar">@Tr.Initials(user.FullName)</span>
+                        <div style="flex:1 1 0; min-width:180px; overflow-wrap:anywhere;">
+                            <div class="list-row-title">@user.FullName <span class="pill pill-neutral" style="margin-left:6px;">@LabelMaps.Role(user.Roles)</span></div>
+                            <div class="list-row-sub">@user.Email@(string.IsNullOrWhiteSpace(user.PhoneNumber) ? "" : $" · {user.PhoneNumber}")</div>
+                            @if (isStudent)
+                            {
+                                <div class="row" style="gap:6px; margin-top:6px;">
+                                    <span class="pill"><MudIcon Icon="@Icons.Material.Filled.Person" />@user.LessonCredits</span>
+                                    <span class="pill pill-group"><MudIcon Icon="@Icons.Material.Filled.Groups" />@user.GroupCredits</span>
+                                </div>
+                            }
                         </div>
-                    </MudTd>
-
-                    <MudTd DataLabel="İletişim">
-                        <div class="d-flex flex-column">
-                            <div class="d-flex align-center gap-1">
-                                <MudIcon Icon="@Icons.Material.Filled.Phone" Size="Size.Small" style="font-size:14px; color:gray"/>
-                                <span style="font-size: 0.85rem">@context.PhoneNumber</span>
-                            </div>
-                            <div class="d-flex align-center gap-1">
-                                <MudIcon Icon="@Icons.Material.Filled.Email" Size="Size.Small" style="font-size:14px; color:gray"/>
-                                <span style="font-size: 0.85rem">@context.Email</span>
-                            </div>
-                        </div>
-                    </MudTd>
-
-                    <MudTd DataLabel="Fiziksel">
-                        @if(context.Height > 0 || context.Weight > 0)
-                        {
-                        <span style="font-size: 0.85rem">@context.Height cm / @context.Weight kg</span>
-                        }
-                        else
-                        {
-                        <span style="color:#ccc">-</span>
-                        }
-                    </MudTd>
-
-                    <MudTd DataLabel="Roller">
-                        @foreach (var role in context.Roles)
-                        {
-                        <MudChip T="string" Color="@GetRoleColor(role)" Size="Size.Small" Class="mr-1">@role</MudChip>
-                        }
-                    </MudTd>
-
-                    <MudTd DataLabel="İşlemler" Style="text-align:center">
-                        <MudTooltip Text="Detaylı İncele">
-                            <MudIconButton Icon="@Icons.Material.Filled.Info" Color="Color.Info" Size="Size.Small" OnClick="@(() => ShowUserDetail(context))" />
-                        </MudTooltip>
-                        <MudTooltip Text="Sil">
-                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => DeleteUser(context))" />
-                        </MudTooltip>
-                    </MudTd>
-                </RowTemplate>
-                <PagerContent><MudTablePager /></PagerContent>
-            </MudTable>
-        </MudPaper>
-    </MudHidden>
-
-    <MudHidden Breakpoint="Breakpoint.MdAndUp">
-        <div class="d-flex flex-column gap-3">
-            @foreach (var user in FilteredUsers)
-            {
-            <MudPaper Elevation="2" Class="pa-4 rounded-xl d-flex flex-column gap-2">
-                <div class="d-flex justify-space-between align-start">
-                    <div class="d-flex align-center gap-3">
-                        <MudAvatar Color="Color.Primary" Size="Size.Medium">
-                            @(user.FullName?.FirstOrDefault().ToString() ?? "U")
-                        </MudAvatar>
-                        <div>
-                            <MudText Typo="Typo.subtitle1" Class="fw-bold">@user.FullName</MudText>
-                            <MudText Typo="Typo.caption" Class="text-muted">@user.TCKN</MudText>
+                        <div class="row" style="gap:4px; margin-left:auto;">
+                            @if (isStudent)
+                            {
+                                <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="@(() => LoadCredit(user))">Kredi yükle</MudButton>
+                            }
+                            <MudMenu Icon="@Icons.Material.Filled.MoreVert" AriaLabel="Diğer işlemler" AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight">
+                                <MudMenuItem OnClick="@(() => ShowDetail(user))" Icon="@Icons.Material.Outlined.Info">Bilgileri gör</MudMenuItem>
+                                @if (isStudent)
+                                {
+                                    <MudMenuItem OnClick="@(() => ShowHistory(user))" Icon="@Icons.Material.Outlined.ReceiptLong">Kredi hareketleri</MudMenuItem>
+                                }
+                                <MudMenuItem OnClick="@(() => Delete(user))" Icon="@Icons.Material.Outlined.Delete" IconColor="Color.Error">Hesabı sil</MudMenuItem>
+                            </MudMenu>
                         </div>
                     </div>
-                </div>
-
-                <MudDivider Class="my-1"/>
-
-                <div class="d-flex flex-column gap-1">
-                    <div class="d-flex align-center gap-2">
-                        <MudIcon Icon="@Icons.Material.Filled.Phone" Size="Size.Small" Color="Color.Default"/>
-                        <MudText Typo="Typo.body2">@user.PhoneNumber</MudText>
-                    </div>
-                    <div class="d-flex align-center gap-2">
-                        <MudIcon Icon="@Icons.Material.Filled.Email" Size="Size.Small" Color="Color.Default"/>
-                        <MudText Typo="Typo.body2" Style="word-break: break-all;">@user.Email</MudText>
-                    </div>
-                </div>
-
-                <div class="d-flex justify-space-between align-center mt-2 pa-2 rounded-lg" style="background-color: #f9f9f9;">
-                    <div class="d-flex gap-1 flex-wrap">
-                        @foreach (var role in user.Roles)
-                        {
-                        <MudChip T="string" Color="@GetRoleColor(role)" Size="Size.Small" Variant="Variant.Text" Class="ma-0">@role</MudChip>
-                        }
-                    </div>
-
-                    <div class="d-flex">
-                        <MudIconButton Icon="@Icons.Material.Filled.Info" Color="Color.Info" Size="Size.Small" OnClick="@(() => ShowUserDetail(user))" />
-                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => DeleteUser(user))" />
-                    </div>
-                </div>
-            </MudPaper>
-            }
-
-            @if (!FilteredUsers.Any())
-            {
-            <MudAlert Severity="Severity.Info">Kullanıcı bulunamadı.</MudAlert>
-            }
-        </div>
-    </MudHidden>
-    }
-</MudContainer>
-
-<style>
-    .page-container { margin-top: 120px; }
-    .bg-white { background-color: white !important; }
-    .fw-bold { font-weight: 700 !important; }
-
-    /* --- MOBİL UYUMLULUK --- */
-    @@media (max-width: 960px) {
-        .page-container { margin-top: 80px !important; }
-        .page-title { font-size: 1.5rem !important; }
-        .page-subtitle { font-size: 0.9rem !important; }
-    }
-</style>
+                }
+            </div>
+        }
+    </div>
+</div>
 
 @code {
-private List<UserProfileDto>? users;
-private string searchString = "";
+    private List<UserProfileDto>? _users;
+    private string _search = "";
+    private string _role = "";
 
-// Arama Mantığı (Hem Masaüstü Hem Mobil İçin Ortak)
-private IEnumerable<UserProfileDto> FilteredUsers =>
-users?.Where(element =>
-{
-if (string.IsNullOrWhiteSpace(searchString)) return true;
-if (element.FullName?.Contains(searchString, StringComparison.OrdinalIgnoreCase) == true) return true;
-if (element.Email?.Contains(searchString, StringComparison.OrdinalIgnoreCase) == true) return true;
-if (element.PhoneNumber?.Contains(searchString) == true) return true;
-if (element.TCKN?.Contains(searchString) == true) return true;
-return false;
-}) ?? Enumerable.Empty<UserProfileDto>();
+    private IEnumerable<UserProfileDto> Filtered => (_users ?? new())
+        .Where(u => string.IsNullOrEmpty(_role) || u.Roles.Contains(_role))
+        .Where(u => string.IsNullOrWhiteSpace(_search)
+            || u.FullName.Contains(_search, StringComparison.CurrentCultureIgnoreCase)
+            || (u.Email?.Contains(_search, StringComparison.OrdinalIgnoreCase) ?? false)
+            || (u.PhoneNumber?.Contains(_search) ?? false)
+            || (u.TCKN?.Contains(_search) ?? false))
+        .OrderBy(u => u.FullName);
 
-protected override async Task OnInitializedAsync()
-{
-await LoadUsers();
-}
+    protected override async Task OnInitializedAsync() => await Load();
 
-private async Task LoadUsers()
-{
-try
-{
-users = await Http.GetFromJsonAsync<List<UserProfileDto>>("api/Admin/users");
-}
-catch(Exception)
-{
-Snackbar.Add("Kullanıcı listesi yüklenemedi.", Severity.Error);
-}
-}
+    private async Task Load()
+    {
+        try { _users = await Http.GetFromJsonAsync<List<UserProfileDto>>("api/Admin/users") ?? new(); }
+        catch
+        {
+            _users ??= new();
+            Snackbar.Add("Kullanıcılar yüklenemedi.", Severity.Error);
+        }
+    }
 
-private Color GetRoleColor(string role)
-{
-return role switch
-{
-"Admin" => Color.Error,
-"Coach" => Color.Success,
-"Student" => Color.Info,
-_ => Color.Default
-};
-}
+    private async Task LoadCredit(UserProfileDto user)
+    {
+        var parameters = new DialogParameters<LoadCreditDialog>
+        {
+            { x => x.StudentId, user.Id },
+            { x => x.StudentName, user.FullName },
+            { x => x.LessonCredits, user.LessonCredits },
+            { x => x.GroupCredits, user.GroupCredits },
+            { x => x.IsAdmin, true }
+        };
+        var dialog = await DialogService.ShowAsync<LoadCreditDialog>("Kredi yükle", parameters,
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true });
+        if ((await dialog.Result) is { Canceled: false }) await Load();
+    }
 
-private void ShowUserDetail(UserProfileDto user)
-{
-string info =
-$"🎂 Doğum Tarihi: {user.BirthDate?.ToString("dd.MM.yyyy") ?? "Yok"}\n" +
-$"📏 Boy/Kilo: {user.Height} cm / {user.Weight} kg\n" +
-$"🎾 Seviye: {user.Level}\n" +
-$"🖐️ El: {user.DominantHand} ({user.BackhandStyle})\n\n" +
-$"🚑 Acil Durum:\n{user.EmergencyContactName} - {user.EmergencyContactPhone}";
+    private Task ShowHistory(UserProfileDto user) =>
+        DialogService.ShowAsync<CreditHistoryDialog>($"{user.FullName} · kredi hareketleri",
+            new DialogParameters<CreditHistoryDialog> { { x => x.StudentId, user.Id } },
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true });
 
-DialogService.ShowMessageBox($"{user.FullName}", info, yesText:"Tamam");
-}
+    private Task ShowDetail(UserProfileDto user) =>
+        DialogService.ShowAsync<UserDetailDialog>(user.FullName,
+            new DialogParameters<UserDetailDialog> { { x => x.User, user } },
+            new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, CloseButton = true });
 
-private async Task DeleteUser(UserProfileDto user)
-{
-bool? result = await DialogService.ShowMessageBox(
-"Kullanıcı Silinecek",
-$"{user.FullName} kişisini silmek istediğinize emin misiniz?",
-yesText: "Evet, Sil!", cancelText: "İptal");
+    private async Task Delete(UserProfileDto user)
+    {
+        var confirm = await DialogService.ShowMessageBox("Hesabı sil",
+            $"{user.FullName} hesabı, tüm dersleri ve kredi geçmişiyle birlikte kalıcı olarak silinecek. Bu işlem geri alınamaz.",
+            yesText: "Hesabı sil", cancelText: "Vazgeç");
+        if (confirm != true) return;
 
-if (result == true)
-{
-var response = await Http.DeleteAsync($"api/Admin/users/{user.Id}");
-
-if (response.IsSuccessStatusCode)
-{
-Snackbar.Add("Kullanıcı silindi.", Severity.Success);
-await LoadUsers();
-}
-else
-{
-Snackbar.Add("Silme işlemi başarısız.", Severity.Error);
-}
-}
-}
+        try
+        {
+            var response = await Http.DeleteAsync($"api/Admin/users/{user.Id}");
+            if (response.IsSuccessStatusCode)
+            {
+                Snackbar.Add("Hesap silindi.", Severity.Success);
+                await Load();
+            }
+            else Snackbar.Add(await response.ReadErrorAsync("Hesap silinemedi."), Severity.Error);
+        }
+        catch { Snackbar.Add("Sunucuya ulaşılamadı.", Severity.Error); }
+    }
 }

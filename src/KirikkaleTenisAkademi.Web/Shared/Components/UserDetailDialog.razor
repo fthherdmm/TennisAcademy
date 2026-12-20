@@ -1,0 +1,25 @@
+<MudDialog>
+    <DialogContent>
+        <dl class="kv">
+            <dt>Rol</dt><dd>@LabelMaps.Role(User.Roles)</dd>
+            <dt>E-posta</dt><dd style="word-break:break-all;">@User.Email</dd>
+            <dt>Telefon</dt><dd>@Text(User.PhoneNumber)</dd>
+            <dt>T.C. kimlik no</dt><dd>@Text(User.TCKN)</dd>
+            <dt>Doğum tarihi</dt><dd>@(User.BirthDate.HasValue ? User.BirthDate.Value.ToString("dd.MM.yyyy") : "—")</dd>
+            <dt>Seviye</dt><dd>@LabelMaps.Level(User.Level)</dd>
+            <dt>El / backhand</dt><dd>@LabelMaps.Hand(User.DominantHand) / @LabelMaps.Backhand(User.BackhandStyle)</dd>
+            <dt>Boy / kilo</dt><dd>@(User.Height?.ToString("0") ?? "—") cm / @(User.Weight?.ToString("0") ?? "—") kg</dd>
+            <dt>Acil durum</dt><dd>@Text(User.EmergencyContactName) @User.EmergencyContactPhone</dd>
+        </dl>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => MudDialog.Close())">Kapat</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter] public UserProfileDto User { get; set; } = new();
+
+    private static string Text(string? value) => string.IsNullOrWhiteSpace(value) ? "—" : value;
+}

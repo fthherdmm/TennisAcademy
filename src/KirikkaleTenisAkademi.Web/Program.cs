@@ -22,6 +22,14 @@ builder.Services.AddAuthorizationCore();
 // 3. Bizim Yazacağımız Özel Auth Provider (Birazdan yazacağız)
 builder.Services.AddScoped<AuthenticationStateProvider, CustomAuthStateProvider>();
 
-builder.Services.AddMudServices();
+builder.Services.AddScoped<KirikkaleTenisAkademi.Web.Services.CreditState>();
+
+builder.Services.AddMudServices(config =>
+{
+    config.SnackbarConfiguration.PositionClass = MudBlazor.Defaults.Classes.Position.BottomCenter;
+    config.SnackbarConfiguration.PreventDuplicates = true;
+    config.SnackbarConfiguration.VisibleStateDuration = 4000;
+    config.SnackbarConfiguration.ShowCloseIcon = true;
+});
 
 await builder.Build().RunAsync();

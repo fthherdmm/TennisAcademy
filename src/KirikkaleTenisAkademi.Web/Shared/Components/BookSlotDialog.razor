@@ -1,0 +1,93 @@
+@* Seçilen saat için ders türü seçimi ve rezervasyon onayı. *@
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+@inject CreditState Credits
+
+<MudDialog>
+    <DialogContent>
+        <dl class="kv mb-4">
+            <dt>Eğitmen</dt><dd>@CoachName</dd>
+            <dt>Tarih</dt><dd>@Tr.LongDate(Start)</dd>
+            <dt>Saat</dt><dd>@Start.ToString("HH:mm") – @Start.AddHours(1).ToString("HH:mm")</dd>
+        </dl>
+
+        <div class="choice" role="radiogroup" aria-label="Ders türü">
+            <button type="button" role="radio" aria-checked="@(_type == "Private" ? "true" : "false")" disabled="@(Credits.LessonCredits < 1)"
+                    class="choice-item @(_type == "Private" ? "is-selected" : "")" @onclick="@(() => _type = "Private")">
+                <MudIcon Icon="@Icons.Material.Filled.Person" Color="Color.Primary" />
+                <span class="grow"><b>Özel ders</b><span>1 kredi kullanır · @Credits.LessonCredits krediniz var</span></span>
+            </button>
+            <button type="button" role="radio" aria-checked="@(_type == "Group" ? "true" : "false")" disabled="@(Credits.GroupCredits < 1)"
+                    class="choice-item @(_type == "Group" ? "is-selected" : "")" @onclick="@(() => _type = "Group")">
+                <MudIcon Icon="@Icons.Material.Filled.Groups" Color="Color.Secondary" />
+                <span class="grow"><b>Grup dersi</b><span>1 grup kredisi kullanır · @Credits.GroupCredits krediniz var</span></span>
+            </button>
+        </div>
+
+        @if (Credits.LessonCredits < 1 && Credits.GroupCredits < 1)
+        {
+            <div class="note note-warn mt-4">
+                <MudIcon Icon="@Icons.Material.Outlined.Info" />
+                <div>Krediniz yok. Paket almak için eğitmeninizle görüşün; ödemeden sonra krediniz yüklenir.</div>
+            </div>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => MudDialog.Cancel())" Disabled="_busy">Vazgeç</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Confirm" Disabled="@(_busy || _type == null)">
+            @(_busy ? "Kaydediliyor…" : "Rezervasyonu onayla")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter] public int CoachId { get; set; }
+    [Parameter] public string CoachName { get; set; } = "";
+    /// <summary>Akademi saatiyle ders başlangıcı.</summary>
+    [Parameter] public DateTime Start { get; set; }
+
+    private string? _type;
+    private bool _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Credits.RefreshAsync();
+        _type = Credits.LessonCredits > 0 ? "Private" : Credits.GroupCredits > 0 ? "Group" : null;
+    }
+
+    private async Task Confirm()
+    {
+        if (_type == null) return;
+        _busy = true;
+        try
+        {
+            var startUtc = AcademyClock.ToUtc(Start);
+            var response = await Http.PostAsJsonAsync("api/Lesson/book", new
+            {
+                CoachId,
+                StartTime = startUtc,
+                EndTime = startUtc.AddHours(1),
+                LessonType = _type
+            });
+
+            if (response.IsSuccessStatusCode)
+            {
+                Snackbar.Add(await response.ReadMessageAsync("Rezervasyonunuz onaylandı."), Severity.Success);
+                MudDialog.Close(DialogResult.Ok(true));
+            }
+            else
+            {
+                Snackbar.Add(await response.ReadErrorAsync(), Severity.Error);
+            }
+        }
+        catch
+        {
+            Snackbar.Add("Sunucuya ulaşılamadı.", Severity.Error);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

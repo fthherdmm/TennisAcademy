@@ -1,0 +1,48 @@
+@page "/admin/credits"
+@attribute [Authorize(Roles = "Admin")]
+@inject HttpClient Http
+
+<div class="page page-narrow">
+    <PageHeader Title="Kredi hareketleri" Subtitle="Kim, hangi öğrenciye, ne zaman, hangi paketi yükledi.">
+        <Actions>
+            <MudButton Href="/admin/users" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add">Kredi yükle</MudButton>
+        </Actions>
+    </PageHeader>
+
+    <div class="row mb-4">
+        <MudTextField @bind-Value="_search" Placeholder="Öğrenci, eğitmen ya da paket ara" Variant="Variant.Outlined" Immediate="true" Clearable="true"
+                      Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Outlined.Search" Class="grow" aria-label="Hareket ara" />
+        <MudSwitch T="bool" Value="_includeUsage" ValueChanged="ToggleUsage" Color="Color.Primary" Label="Rezervasyon ve iadeleri de göster" />
+    </div>
+
+    <div class="card card-pad-0">
+        <CreditHistoryList Items="Filtered" ShowStudent="true" ShowBalance="true" ShowPrice="true" />
+    </div>
+</div>
+
+@code {
+    private List<CreditTransactionDto>? _items;
+    private string _search = "";
+    private bool _includeUsage;
+
+    private List<CreditTransactionDto>? Filtered => _items?.Where(t =>
+        string.IsNullOrWhiteSpace(_search)
+        || t.StudentName.Contains(_search, StringComparison.CurrentCultureIgnoreCase)
+        || t.PerformedByName.Contains(_search, StringComparison.CurrentCultureIgnoreCase)
+        || (t.PacketName?.Contains(_search, StringComparison.CurrentCultureIgnoreCase) ?? false)).ToList();
+
+    protected override async Task OnInitializedAsync() => await Load();
+
+    private async Task ToggleUsage(bool value)
+    {
+        _includeUsage = value;
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        _items = null;
+        try { _items = await Http.GetFromJsonAsync<List<CreditTransactionDto>>($"api/Credits/recent?take=500&includeUsage={_includeUsage.ToString().ToLowerInvariant()}") ?? new(); }
+        catch { _items = new(); }
+    }
+}

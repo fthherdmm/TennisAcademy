@@ -1,0 +1,87 @@
+@* Paket ekleme ve düzenleme. *@
+@using KirikkaleTenisAkademi.Domain.Entities
+@using KirikkaleTenisAkademi.Domain.Enums
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <DialogContent>
+        <div class="form-grid">
+            <MudTextField @bind-Value="_name" Label="Paket adı" Placeholder="Örn. 10 Derslik Özel Paket" Variant="Variant.Outlined" MaxLength="100" Required="true" />
+            <MudTextField @bind-Value="_description" Label="Açıklama (isteğe bağlı)" Variant="Variant.Outlined" MaxLength="250" Lines="2" />
+            <MudSelect T="LessonType" @bind-Value="_type" Label="Ders türü" Variant="Variant.Outlined">
+                <MudSelectItem Value="LessonType.Private">Özel ders</MudSelectItem>
+                <MudSelectItem Value="LessonType.Group">Grup dersi</MudSelectItem>
+            </MudSelect>
+            <div class="form-grid cols-2">
+                <MudNumericField T="int" @bind-Value="_credits" Label="Ders (kredi) adedi" Min="1" Max="200" Variant="Variant.Outlined" />
+                <MudNumericField T="decimal" @bind-Value="_price" Label="Fiyat (₺)" Min="0" Variant="Variant.Outlined" HideSpinButtons="true" Format="N0" />
+            </div>
+            <MudSwitch T="bool" @bind-Value="_isActive" Color="Color.Primary" Label="Satışta (öğrenciler görür, kredi yüklemede seçilebilir)" />
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => MudDialog.Cancel())" Disabled="_busy">Vazgeç</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save" Disabled="_busy">@(_busy ? "Kaydediliyor…" : "Kaydet")</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = default!;
+    /// <summary>Düzenlenecek paket; yeni paket için boş bırakılır.</summary>
+    [Parameter] public LessonPacket? Packet { get; set; }
+
+    private string _name = "";
+    private string _description = "";
+    private LessonType _type = LessonType.Private;
+    private int _credits = 1;
+    private decimal _price;
+    private bool _isActive = true;
+    private bool _busy;
+
+    protected override void OnInitialized()
+    {
+        if (Packet == null) return;
+        _name = Packet.Name;
+        _description = Packet.Description;
+        _type = Packet.Type;
+        _credits = Packet.CreditAmount;
+        _price = Packet.Price;
+        _isActive = Packet.IsActive;
+    }
+
+    private async Task Save()
+    {
+        if (string.IsNullOrWhiteSpace(_name)) { Snackbar.Add("Paket adını yazın.", Severity.Warning); return; }
+        if (_credits < 1) { Snackbar.Add("Ders adedi en az 1 olmalıdır.", Severity.Warning); return; }
+        if (_price < 0) { Snackbar.Add("Fiyat eksi olamaz.", Severity.Warning); return; }
+
+        var packet = new LessonPacket
+        {
+            Id = Packet?.Id ?? 0,
+            Name = _name.Trim(),
+            Description = _description?.Trim() ?? "",
+            Type = _type,
+            CreditAmount = _credits,
+            Price = _price,
+            IsActive = _isActive
+        };
+
+        _busy = true;
+        try
+        {
+            var response = Packet == null
+                ? await Http.PostAsJsonAsync("api/LessonPackets", packet)
+                : await Http.PutAsJsonAsync($"api/LessonPackets/{packet.Id}", packet);
+
+            if (response.IsSuccessStatusCode)
+            {
+                Snackbar.Add(Packet == null ? "Paket eklendi." : "Paket güncellendi.", Severity.Success);
+                MudDialog.Close(DialogResult.Ok(true));
+            }
+            else Snackbar.Add(await response.ReadErrorAsync(), Severity.Error);
+        }
+        catch { Snackbar.Add("Sunucuya ulaşılamadı.", Severity.Error); }
+        finally { _busy = false; }
+    }
+}

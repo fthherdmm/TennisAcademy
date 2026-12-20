@@ -1,0 +1,184 @@
+@page "/coach/students/{StudentId}"
+@attribute [Authorize(Roles = "Coach")]
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+
+<div class="page">
+    @if (_loading)
+    {
+        <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+    }
+    else if (_student == null)
+    {
+        <PageHeader Title="Öğrenci bulunamadı" BackHref="/coach/students" BackText="Öğrenciler" />
+    }
+    else
+    {
+        <PageHeader Title="@_student.FullName" Subtitle="@_student.Email" BackHref="/coach/students" BackText="Öğrenciler">
+            <Actions>
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="AddLesson" StartIcon="@Icons.Material.Outlined.EventAvailable">Ders ekle</MudButton>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="LoadCredit" StartIcon="@Icons.Material.Filled.Add">Kredi yükle</MudButton>
+            </Actions>
+        </PageHeader>
+
+        <div class="grid grid-2">
+            <div class="credit credit-private">
+                <div class="stat"><span class="stat-value num">@_student.CurrentCredits</span><span class="stat-label">Özel ders kredisi</span></div>
+                <MudIcon Icon="@Icons.Material.Filled.Person" />
+            </div>
+            <div class="credit credit-group">
+                <div class="stat"><span class="stat-value num">@_student.GroupCredits</span><span class="stat-label">Grup dersi kredisi</span></div>
+                <MudIcon Icon="@Icons.Material.Filled.Groups" />
+            </div>
+        </div>
+
+        <div class="grid grid-2 mt-section" style="align-items:start;">
+            <div class="stack">
+                <section>
+                    <h2 class="section-title">Yaklaşan dersler</h2>
+                    <div class="card card-pad-0">
+                        @if (!_lessons.Any())
+                        {
+                            <EmptyState Icon="@Icons.Material.Outlined.EventAvailable" Title="Sizinle planlı dersi yok" />
+                        }
+                        else
+                        {
+                            <div class="list">
+                                @foreach (var l in _lessons)
+                                {
+                                    var lesson = l;
+                                    var start = AcademyClock.ToLocal(lesson.StartTime);
+                                    var end = AcademyClock.ToLocal(lesson.EndTime);
+                                    var isGroup = lesson.Type == "Group";
+                                    <div class="list-row">
+                                        <div class="date-tile @(isGroup ? "is-group" : "")" aria-hidden="true"><b>@Tr.MonthShort(start)</b><span>@start.Day</span></div>
+                                        <div class="grow">
+                                            <div class="list-row-title">@Tr.DayLong(start), @start.ToString("HH:mm") – @end.ToString("HH:mm")</div>
+                                            <div class="list-row-sub">@(isGroup ? "Grup dersi" : "Özel ders")</div>
+                                        </div>
+                                        <MudButton Variant="Variant.Text" Color="Color.Error" Size="Size.Small" OnClick="@(() => CancelLesson(lesson))">İptal et</MudButton>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
+                </section>
+
+                <section>
+                    <div class="page-head" style="margin-bottom:12px;">
+                        <h2 class="section-title" style="margin:0;">Sporcu bilgileri</h2>
+                        <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="EditStudent" StartIcon="@Icons.Material.Outlined.Edit">Düzenle / maçlar</MudButton>
+                    </div>
+                    <div class="card">
+                        <dl class="kv">
+                            <dt>Seviye</dt><dd>@LabelMaps.Level(_student.Level)</dd>
+                            <dt>Baskın el</dt><dd>@LabelMaps.Hand(_student.Hand)</dd>
+                            <dt>Yaş</dt><dd>@(_student.BirthDate.HasValue ? _student.Age.ToString() : "—")</dd>
+                            <dt>Boy / kilo</dt><dd>@(_student.Height?.ToString("0") ?? "—") cm / @(_student.Weight?.ToString("0") ?? "—") kg</dd>
+                            <dt>Telefon</dt><dd>@(string.IsNullOrWhiteSpace(_student.Phone) ? "—" : _student.Phone)</dd>
+                            <dt>Acil durum</dt><dd>@(string.IsNullOrWhiteSpace(_student.EmergencyContact?.Trim(' ', '(', ')')) ? "—" : _student.EmergencyContact)</dd>
+                        </dl>
+                    </div>
+                </section>
+            </div>
+
+            <section>
+                <h2 class="section-title">Kredi hareketleri</h2>
+                <div class="card card-pad-0">
+                    <CreditHistoryList Items="_history" />
+                </div>
+            </section>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public string StudentId { get; set; } = "";
+
+    private bool _loading = true;
+    private MyStudentDto? _student;
+    private List<StudentLessonDto> _lessons = new();
+    private List<CreditTransactionDto>? _history;
+
+    protected override async Task OnParametersSetAsync() => await Load();
+
+    private async Task Load()
+    {
+        try
+        {
+            var students = await Http.GetFromJsonAsync<List<MyStudentDto>>("api/Coach/my-students-portfolio") ?? new();
+            _student = students.FirstOrDefault(s => s.StudentId == StudentId);
+            if (_student != null)
+            {
+                _lessons = (await Http.GetFromJsonAsync<List<StudentLessonDto>>($"api/Coach/student-lessons/{StudentId}") ?? new())
+                    .OrderBy(l => l.StartTime).ToList();
+                _history = await Http.GetFromJsonAsync<List<CreditTransactionDto>>($"api/Credits/student/{StudentId}") ?? new();
+            }
+        }
+        catch
+        {
+            Snackbar.Add("Öğrenci bilgileri yüklenemedi.", Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task LoadCredit()
+    {
+        var parameters = new DialogParameters<LoadCreditDialog>
+        {
+            { x => x.StudentId, _student!.StudentId },
+            { x => x.StudentName, _student.FullName },
+            { x => x.LessonCredits, _student.CurrentCredits },
+            { x => x.GroupCredits, _student.GroupCredits }
+        };
+        var dialog = await DialogService.ShowAsync<LoadCreditDialog>("Kredi yükle", parameters,
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true });
+        if ((await dialog.Result) is { Canceled: false }) await Load();
+    }
+
+    private async Task AddLesson()
+    {
+        var parameters = new DialogParameters<ManualBookingDialog>
+        {
+            { x => x.StudentId, _student!.StudentId },
+            { x => x.StudentName, _student.FullName }
+        };
+        var dialog = await DialogService.ShowAsync<ManualBookingDialog>("Ders ekle", parameters,
+            new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, CloseButton = true });
+        if ((await dialog.Result) is { Canceled: false }) await Load();
+    }
+
+    private async Task EditStudent()
+    {
+        var parameters = new DialogParameters<StudentEditDialog> { { x => x.Student, _student! } };
+        var dialog = await DialogService.ShowAsync<StudentEditDialog>(_student!.FullName, parameters,
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true });
+        await dialog.Result;
+        await Load();
+    }
+
+    private async Task CancelLesson(StudentLessonDto lesson)
+    {
+        var start = AcademyClock.ToLocal(lesson.StartTime);
+        var confirm = await DialogService.ShowMessageBox("Dersi iptal et",
+            $"{Tr.LongDate(start)} {start:HH:mm} dersi iptal edilsin mi? Kredi öğrenciye iade edilir.", yesText: "Dersi iptal et", cancelText: "Vazgeç");
+        if (confirm != true) return;
+
+        try
+        {
+            var url = lesson.Type == "Group" ? $"api/Coach/cancel-group-lesson/{lesson.Id}" : $"api/Coach/cancel-lesson/{lesson.Id}";
+            var response = await Http.PostAsync(url, null);
+            if (response.IsSuccessStatusCode)
+            {
+                Snackbar.Add(await response.ReadMessageAsync("Ders iptal edildi."), Severity.Success);
+                await Load();
+            }
+            else Snackbar.Add(await response.ReadErrorAsync(), Severity.Error);
+        }
+        catch { Snackbar.Add("Sunucuya ulaşılamadı.", Severity.Error); }
+    }
+}

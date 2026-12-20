@@ -1,0 +1,16 @@
+<div class="empty">
+    <MudIcon Icon="@Icon" />
+    <div class="empty-title">@Title</div>
+    @if (!string.IsNullOrEmpty(Text))
+    {
+        <div>@Text</div>
+    }
+    @ChildContent
+</div>
+
+@code {
+    [Parameter] public string Icon { get; set; } = Icons.Material.Outlined.Inbox;
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public string? Text { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

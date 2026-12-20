@@ -1,0 +1,83 @@
+@inject HttpClient Http
+@inject CreditState Credits
+@implements IDisposable
+
+<PageTitle>Panelim · Winner Tenis</PageTitle>
+
+<div class="page">
+    <header class="page-head">
+        <div>
+            <h1 class="page-title">Merhaba@(string.IsNullOrEmpty(Credits.FirstName) ? "" : $", {Credits.FirstName}")</h1>
+            <p class="page-sub">@(_next != null ? "Sıradaki dersin hazır." : "Bir sonraki dersini planlamaya hazır mısın?")</p>
+        </div>
+        <MudButton Href="/coaches" Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large" StartIcon="@Icons.Material.Filled.Add">Ders al</MudButton>
+    </header>
+
+    <div class="grid grid-2">
+        <div class="credit credit-private">
+            <div class="stat"><span class="stat-value num">@Credits.LessonCredits</span><span class="stat-label">Özel ders kredisi</span></div>
+            <MudIcon Icon="@Icons.Material.Filled.Person" />
+        </div>
+        <div class="credit credit-group">
+            <div class="stat"><span class="stat-value num">@Credits.GroupCredits</span><span class="stat-label">Grup dersi kredisi</span></div>
+            <MudIcon Icon="@Icons.Material.Filled.Groups" />
+        </div>
+    </div>
+
+    @if (Credits.Loaded && Credits.LessonCredits == 0 && Credits.GroupCredits == 0)
+    {
+        <div class="note note-warn mt-4">
+            <MudIcon Icon="@Icons.Material.Outlined.Info" />
+            <div>Ders kredin kalmadı. Paket almak için eğitmeninle görüş; ödemeden sonra kredin hesabına yüklenir. <a href="/packets">Paketleri incele</a></div>
+        </div>
+    }
+
+    <div class="mt-section">
+        <div class="page-head" style="margin-bottom:12px;">
+            <h2 class="section-title" style="margin:0;">Yaklaşan dersler</h2>
+            <MudButton Href="/my-bookings" Variant="Variant.Text" Color="Color.Primary">Tüm derslerim</MudButton>
+        </div>
+        <div class="card card-pad-0">
+            @if (_upcoming == null)
+            {
+                <div class="pa-6"><MudProgressLinear Indeterminate="true" Color="Color.Primary" /></div>
+            }
+            else if (!_upcoming.Any())
+            {
+                <EmptyState Icon="@Icons.Material.Outlined.EventAvailable" Title="Planlı dersin yok" Text="Eğitmenini seçip uygun bir saat ayırabilirsin.">
+                    <MudButton Href="/coaches" Variant="Variant.Outlined" Color="Color.Primary">Eğitmen seç</MudButton>
+                </EmptyState>
+            }
+            else
+            {
+                <div class="list">
+                    @foreach (var b in _upcoming.Take(4))
+                    {
+                        <LessonRow Booking="b" />
+                    }
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private List<MyBookingDto>? _upcoming;
+    private MyBookingDto? _next;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Credits.Changed += Refresh;
+        _ = Credits.RefreshAsync();
+        try
+        {
+            var all = await Http.GetFromJsonAsync<List<MyBookingDto>>("api/Lesson/my-bookings") ?? new();
+            _upcoming = all.Where(b => b.StartTime >= DateTime.UtcNow && b.Status != "Cancelled").OrderBy(b => b.StartTime).ToList();
+            _next = _upcoming.FirstOrDefault();
+        }
+        catch { _upcoming = new(); }
+    }
+
+    private void Refresh() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Credits.Changed -= Refresh;
+}

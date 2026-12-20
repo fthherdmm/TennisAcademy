@@ -1,0 +1,49 @@
+@inject HttpClient Http
+
+<PageTitle>Yönetim paneli · Winner Tenis</PageTitle>
+
+<div class="page">
+    <header class="page-head">
+        <div>
+            <h1 class="page-title">Yönetim paneli</h1>
+            <p class="page-sub">@Tr.LongDate(AcademyClock.Now)</p>
+        </div>
+        <MudButton Href="/admin/users" Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large" StartIcon="@Icons.Material.Filled.Add">Kredi yükle</MudButton>
+    </header>
+
+    <div class="grid grid-4">
+        <a class="card card-link stat" href="/admin/users"><span class="stat-value num">@(_stats?.TotalStudents.ToString() ?? "–")</span><span class="stat-label">Öğrenci</span></a>
+        <a class="card card-link stat" href="/coaches"><span class="stat-value num">@(_stats?.TotalCoaches.ToString() ?? "–")</span><span class="stat-label">Eğitmen</span></a>
+        <div class="card stat"><span class="stat-value num">@(_stats?.LessonsNext7Days.ToString() ?? "–")</span><span class="stat-label">Önümüzdeki 7 günde ders</span></div>
+        <a class="card card-link stat" href="/admin/credits"><span class="stat-value num">@(_stats?.PacketsThisMonth.ToString() ?? "–")</span><span class="stat-label">Bu ay satılan paket</span></a>
+    </div>
+
+    @if (_stats != null)
+    {
+        <div class="credit credit-private mt-4">
+            <div class="stat"><span class="stat-value num">@Tr.Money(_stats.RevenueThisMonth)</span><span class="stat-label">Bu ay yüklenen paketlerin tutarı</span></div>
+            <MudIcon Icon="@Icons.Material.Outlined.Payments" />
+        </div>
+    }
+
+    <div class="page-head mt-section" style="margin-bottom:12px;">
+        <h2 class="section-title" style="margin:0;">Son kredi yüklemeleri</h2>
+        <MudButton Href="/admin/credits" Variant="Variant.Text" Color="Color.Primary">Tümünü gör</MudButton>
+    </div>
+    <div class="card card-pad-0">
+        <CreditHistoryList Items="_recent" ShowStudent="true" ShowBalance="false" ShowPrice="true"
+                           EmptyTitle="Henüz kredi yüklenmedi" EmptyText="Eğitmenler ya da siz paket yüklediğinizde burada görünür." />
+    </div>
+</div>
+
+@code {
+    private AdminStatsDto? _stats;
+    private List<CreditTransactionDto>? _recent;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _stats = await Http.GetFromJsonAsync<AdminStatsDto>("api/Admin/stats"); } catch { }
+        try { _recent = await Http.GetFromJsonAsync<List<CreditTransactionDto>>("api/Credits/recent?take=8") ?? new(); }
+        catch { _recent = new(); }
+    }
+}

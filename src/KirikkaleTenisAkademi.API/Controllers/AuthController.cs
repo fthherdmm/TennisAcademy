@@ -96,37 +96,60 @@ namespace KirikkaleTenisAkademi.API.Controllers
                 await _context.SaveChangesAsync();
                 await transaction.CommitAsync();
 
-                // ============================================================
-                // 📧 4. TOKEN ÜRET VE MAİL GÖNDER
-                // ============================================================
-                // Not: user objesi Tracking modunda olmadığı için UserManager ile tekrar çekiyoruz (Token üretimi için şart)
-                var createdUser = await _userManager.FindByIdAsync(newUserId);
-                if (createdUser != null)
-                {
-                    var token = await _userManager.GenerateEmailConfirmationTokenAsync(createdUser);
-                    var encodedToken = WebUtility.UrlEncode(token);
-
-                    // Frontend URL'ini buraya yaz (Kendi portuna göre ayarla)
-                    var frontendUrl = AppConstants.WebBaseUrl;
-                    var confirmationLink = $"{frontendUrl}/confirm-email-page?userId={createdUser.Id}&token={encodedToken}";
-                    
-                    var subject = "Kırıkkale Tenis Akademi - Hesap Onayı";
-                    var body = $@"
-                        <h3>Aramıza Hoşgeldin {createdUser.FirstName}! 🎾</h3>
-                        <p>Hesabını aktifleştirmek için lütfen aşağıdaki butona tıkla:</p>
-                        <a href='{confirmationLink}' style='background-color:#2E7D32; color:white; padding:10px 20px; text-decoration:none; border-radius:5px;'>Hesabımı Doğrula</a>
-                        <p>Link çalışmıyorsa: {confirmationLink}</p>";
-
-                    await _emailService.SendEmailAsync(createdUser.Email, subject, body);
-                }
-                // ============================================================
-
-                return Ok(new { message = "Kayıt başarılı! Lütfen e-posta adresinize gelen linke tıklayarak hesabınızı doğrulayın." });
             }
             catch (Exception ex)
             {
                 await transaction.RollbackAsync();
                 return StatusCode(500, new { message = "Kayıt hatası.", error = ex.InnerException?.Message ?? ex.Message });
+            }
+
+            // Kayıt tamamlandı. Doğrulama e-postası ayrı ele alınır: gönderilemese bile hesap oluşmuştur.
+            var createdUser = await _userManager.FindByIdAsync(newUserId);
+            if (createdUser == null || !await TrySendConfirmationEmailAsync(createdUser))
+            {
+                return Ok(new { message = "Kaydınız oluşturuldu ancak doğrulama e-postası gönderilemedi. Giriş ekranından doğrulama bağlantısını yeniden isteyebilirsiniz." });
+            }
+
+            return Ok(new { message = "Kayıt başarılı! Lütfen e-posta adresinize gelen bağlantıya tıklayarak hesabınızı doğrulayın." });
+        }
+
+        // --- DOĞRULAMA E-POSTASINI YENİDEN GÖNDER ---
+        [HttpPost("resend-confirmation")]
+        public async Task<IActionResult> ResendConfirmation([FromBody] ForgotPasswordRequest model)
+        {
+            const string genericMessage = "Bu e-posta adresi kayıtlıysa ve henüz doğrulanmadıysa yeni bir doğrulama bağlantısı gönderildi.";
+            if (string.IsNullOrWhiteSpace(model.Email)) return BadRequest("Lütfen e-posta adresinizi giriniz.");
+
+            var user = await _userManager.FindByEmailAsync(model.Email);
+            if (user != null && !user.EmailConfirmed)
+            {
+                if (!await TrySendConfirmationEmailAsync(user))
+                    return StatusCode(503, "E-posta şu an gönderilemiyor. Lütfen daha sonra tekrar deneyin.");
+            }
+            return Ok(new { message = genericMessage });
+        }
+
+        private async Task<bool> TrySendConfirmationEmailAsync(AppUser user)
+        {
+            try
+            {
+                var token = await _userManager.GenerateEmailConfirmationTokenAsync(user);
+                var encodedToken = WebUtility.UrlEncode(token);
+                var confirmationLink = $"{AppConstants.WebBaseUrl}/confirm-email-page?userId={user.Id}&token={encodedToken}";
+
+                var subject = "Winner Tenis - Hesap Onayı";
+                var body = $@"
+                    <h3>Aramıza hoş geldin {WebUtility.HtmlEncode(user.FirstName)}!</h3>
+                    <p>Hesabını aktifleştirmek için lütfen aşağıdaki butona tıkla:</p>
+                    <a href='{confirmationLink}' style='background-color:#14532D; color:white; padding:10px 20px; text-decoration:none; border-radius:8px;'>Hesabımı Doğrula</a>
+                    <p>Buton çalışmıyorsa: {confirmationLink}</p>";
+
+                await _emailService.SendEmailAsync(user.Email!, subject, body);
+                return true;
+            }
+            catch (Exception)
+            {
+                return false;
             }
         }
 
@@ -304,9 +327,9 @@ namespace KirikkaleTenisAkademi.API.Controllers
             var frontendUrl = AppConstants.WebBaseUrl; 
             var resetLink = $"{frontendUrl}/reset-password?email={WebUtility.UrlEncode(user.Email)}&token={encodedToken}";
 
-            var subject = "Kırıkkale Tenis Akademi - Şifre Sıfırlama";
+            var subject = "Winner Tenis - Şifre Sıfırlama";
             var body = $@"
-                <h3>Şifreni mi unuttun? 🔒</h3>
+                <h3>Şifreni mi unuttun?</h3>
                 <p>Sorun değil, aşağıdaki linke tıklayarak yeni şifreni belirleyebilirsin:</p>
                 <a href='{resetLink}' style='background-color:#d32f2f; color:white; padding:10px 20px; text-decoration:none; border-radius:5px;'>Şifremi Sıfırla</a>
                 <p>Bu işlemi sen yapmadıysan, bu maili görmezden gelebilirsin.</p>";

@@ -24,6 +24,6 @@ namespace KirikkaleTenisAkademi.Web.Models
         public string Bio { get; set; } = string.Empty;
 
         // Varsayılan bir resim atayalım, admin isterse değiştirir
-        public string ImageUrl { get; set; } = "https://mudblazor.com/images/users/avatars/1.jpg";
+        public string ImageUrl { get; set; } = string.Empty;
     }
 }

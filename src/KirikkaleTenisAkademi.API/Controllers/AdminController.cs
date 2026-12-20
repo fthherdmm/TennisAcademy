@@ -1,3 +1,4 @@
+using KirikkaleTenisAkademi.Application.Common;
 using KirikkaleTenisAkademi.Domain.Entities;
 using KirikkaleTenisAkademi.Domain.Enums;
 using KirikkaleTenisAkademi.Infrastructure.Persistence;
@@ -86,7 +87,7 @@ namespace KirikkaleTenisAkademi.API.Controllers
                     LastName = request.LastName,
                     Specialty = request.Specialty,
                     Bio = request.Bio,
-                    ImageUrl = request.ImageUrl,
+                    ImageUrl = request.ImageUrl ?? string.Empty,
                     AppUserId = newUserId
                 };
                 
@@ -110,21 +111,36 @@ namespace KirikkaleTenisAkademi.API.Controllers
         [HttpGet("stats")]
         public async Task<IActionResult> GetDashboardStats()
         {
-            var totalUsers = await _context.Users.CountAsync();
+            var now = DateTime.UtcNow;
+            var localNow = AcademyClock.Now;
+            var monthStartUtc = AcademyClock.ToUtc(new DateTime(localNow.Year, localNow.Month, 1));
+            var weekEndUtc = now.AddDays(7);
+
+            var totalStudents = await (from ur in _context.UserRoles
+                                       join r in _context.Roles on ur.RoleId equals r.Id
+                                       where r.Name == "Student"
+                                       select ur.UserId).CountAsync();
             var totalCoaches = await _context.Coaches.CountAsync();
-            
-            var totalBookings = await _context.LessonBookings.CountAsync(b => b.Status == BookingStatus.Confirmed);
-            var completedLessons = await _context.LessonBookings.CountAsync(b => b.Status == BookingStatus.Completed);
-        
-            return Ok(new 
+
+            var upcomingPrivate = await _context.LessonBookings.CountAsync(b =>
+                b.Status != BookingStatus.Cancelled && b.Status != BookingStatus.Rejected && b.StartTime >= now && b.StartTime < weekEndUtc);
+            var upcomingGroup = await _context.GroupLessons.CountAsync(g => g.IsActive && g.StartTime >= now && g.StartTime < weekEndUtc);
+
+            var monthLoads = await _context.CreditTransactions
+                .Where(t => t.Type == CreditTransactionType.PacketLoad && t.CreatedDate >= monthStartUtc)
+                .Select(t => t.PacketPrice ?? 0m)
+                .ToListAsync();
+
+            return Ok(new
             {
-                TotalUsers = totalUsers,
+                TotalStudents = totalStudents,
                 TotalCoaches = totalCoaches,
-                TotalBookings = totalBookings,
-                CompletedLessons = completedLessons
+                LessonsNext7Days = upcomingPrivate + upcomingGroup,
+                PacketsThisMonth = monthLoads.Count,
+                RevenueThisMonth = monthLoads.Sum()
             });
         }
-        
+
         // ==========================================
         // 3. TÜM KULLANICILARI GETİR (GÜNCELLENDİ) 🚀
         // ==========================================

@@ -1,4 +1,4 @@
-﻿using System.Security.Claims;
+using System.Security.Claims;
 using System.Text.Json;
 using Blazored.LocalStorage;
 using Microsoft.AspNetCore.Components.Authorization;
@@ -31,9 +31,20 @@ namespace KirikkaleTenisAkademi.Web.Auth
                 try
                 {
                     // 2. Token varsa içini oku (Claims)
-                    identity = new ClaimsIdentity(ParseClaimsFromJwt(token), "jwt");
+                    token = token.Replace("\"", "");
+                    var claims = ParseClaimsFromJwt(token).ToList();
+
+                    // Süresi dolmuş token ile oturum açık sayılmaz.
+                    var exp = claims.FirstOrDefault(c => c.Type == "exp")?.Value;
+                    if (long.TryParse(exp, out var expSeconds)
+                        && DateTimeOffset.FromUnixTimeSeconds(expSeconds) <= DateTimeOffset.UtcNow)
+                    {
+                        throw new InvalidOperationException("Token süresi dolmuş.");
+                    }
+
+                    identity = new ClaimsIdentity(claims, "jwt", ClaimTypes.NameIdentifier, ClaimTypes.Role);
                     // 3. Sonraki istekler için token'ı header'a ekle
-                    _http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token.Replace("\"", ""));
+                    _http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
                 }
                 catch
                 {

@@ -1,0 +1,64 @@
+@* Kredi hareketleri listesi. ShowStudent: satırda öğrenci adı da gösterilir (koç/yönetici ekranları). *@
+@if (Items == null)
+{
+    <div class="pa-6"><MudProgressLinear Indeterminate="true" Color="Color.Primary" /></div>
+}
+else if (!Items.Any())
+{
+    <EmptyState Icon="@Icons.Material.Outlined.ReceiptLong" Title="@EmptyTitle" Text="@EmptyText" />
+}
+else
+{
+    <div class="list">
+        @foreach (var t in Items)
+        {
+            var date = AcademyClock.ToLocal(t.Date);
+            <div class="list-row">
+                <span class="pill num @(t.Amount > 0 ? "pill-plus" : "pill-minus")" style="min-width:52px; justify-content:center;">
+                    @(t.Amount > 0 ? "+" : "")@t.Amount
+                </span>
+                <div class="grow">
+                    <div class="list-row-title">
+                        @if (ShowStudent) { <span>@t.StudentName · </span> }
+                        @Title(t)
+                    </div>
+                    <div class="list-row-sub">
+                        @Tr.DateTimeText(date) · @(t.CreditType == "Group" ? "Grup dersi" : "Özel ders")
+                        @if (!string.IsNullOrEmpty(t.PerformedByName) && t.Type is "PacketLoad" or "Makeup" or "Adjustment") { <span> · @t.PerformedByName</span> }
+                        @if (ShowPrice && t.PacketPrice.HasValue) { <span> · @Tr.Money(t.PacketPrice.Value)</span> }
+                    </div>
+                    @if (!string.IsNullOrEmpty(t.Note) && t.Type is "PacketLoad" or "Makeup" or "Adjustment")
+                    {
+                        <div class="list-row-sub">Not: @t.Note</div>
+                    }
+                </div>
+                @if (ShowBalance)
+                {
+                    <div class="stat" style="text-align:right;">
+                        <span class="num" style="font-weight:700;">@t.BalanceAfter</span>
+                        <span class="list-row-sub">bakiye</span>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public List<CreditTransactionDto>? Items { get; set; }
+    [Parameter] public bool ShowStudent { get; set; }
+    [Parameter] public bool ShowBalance { get; set; } = true;
+    [Parameter] public bool ShowPrice { get; set; }
+    [Parameter] public string EmptyTitle { get; set; } = "Henüz kredi hareketi yok";
+    [Parameter] public string? EmptyText { get; set; }
+
+    private static string Title(CreditTransactionDto t) => t.Type switch
+    {
+        "PacketLoad" => t.PacketName ?? "Paket yüklendi",
+        "Makeup" => "Telafi kredisi",
+        "Adjustment" => "Yönetici düzeltmesi",
+        "Booking" => t.Note ?? "Rezervasyon",
+        "Refund" => t.Note ?? "İade",
+        _ => t.Type
+    };
+}
