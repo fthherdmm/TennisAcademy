@@ -30,6 +30,8 @@
         <a href="." class="reload">Sayfayı yenile</a>
         <span class="dismiss" aria-label="Kapat">✕</span>
     </div>
+    <!-- Blazor'dan önce kayıtlı olmalı: ana sayfadaki kayıt/giriş paneli açıkken geri tuşu yalnızca paneli kapatır (js/guest-home.js). -->
+    <script>addEventListener('popstate', function (e) { if (window.guestPanelPop) window.guestPanelPop(e); });</script>
     <script src="_framework/blazor.webassembly.js"></script>
     <script src="_content/MudBlazor/MudBlazor.min.js"></script>
 </body>

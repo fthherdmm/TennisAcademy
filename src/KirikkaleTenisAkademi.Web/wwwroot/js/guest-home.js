@@ -1,7 +1,7 @@
 // Misafir ana sayfası: top servisle girer, başlığın noktası olur ve sayfa kaydırıldıkça
 // ".spot" duraklarının üstünde sekerek kayıt düğmesine iner. Duraklar HTML sırasıyla gezilir.
 // GuestHome.razor tarafından çağrılır; dönen nesnenin dispose() metodu her şeyi durdurur.
-export function start(page){
+export function start(page,dotnet){
 const $=s=>page.querySelector(s),$$=s=>[...page.querySelectorAll(s)];
 const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
 
@@ -93,5 +93,96 @@ Promise.race([document.fonts.ready,new Promise(r=>setTimeout(r,1200))]).then(()=
   if(scrollY<60){intro=0;const a=S()[0];lx=a[0];ly=a[1]}
   raf=requestAnimationFrame(frame);
 });
-return{dispose(){dead=true;cancelAnimationFrame(raf);ro.disconnect();page.removeEventListener('click',onClick)}};
+
+// Eğitmenler bölümüne, topun duraklarda sektiği görülecek hızda kayar. Ziyaretçi dokununca bırakır.
+let gliding=0;
+function toTeam(){
+  const el=$('.gh-team');if(!el)return;
+  const bar=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--appbar-h'))||64;
+  const from=scrollY,to=from+el.getBoundingClientRect().top-bar,h=el.querySelector('h2');
+  const done=()=>{gliding=0;h.focus({preventScroll:true})};
+  cancelAnimationFrame(gliding);
+  if(still){scrollTo(0,to);return done()}
+  const stop=()=>{cancelAnimationFrame(gliding);gliding=0;off()};
+  const ev=['wheel','touchstart','keydown'],off=()=>ev.forEach(n=>removeEventListener(n,stop));
+  ev.forEach(n=>addEventListener(n,stop,{passive:true}));
+  let t0;const step=now=>{t0??=now;const t=Math.min(1,(now-t0)/1900);scrollTo({top:mix(from,to,ease(t)),behavior:'instant'});
+    if(t<1)gliding=requestAnimationFrame(step);else{off();done()}};
+  gliding=requestAnimationFrame(step);
+}
+
+// Kayıt / giriş paneli: top büyüyüp ekranı kaplar, form kartı arkasından gelir.
+let panel=null,back=null,closing=false;
+const q=s=>panel.querySelector(s);
+const play=(el,k,o)=>still?Promise.resolve():el.animate(k,{fill:'both',...o}).finished.catch(()=>{});
+function lock(on){document.documentElement.style.overflow=on?'hidden':'';page.inert=on;ball.style.visibility=sh.style.visibility=on?'hidden':'visible'}
+// Topun panel içindeki yeri; ekranda değilse alt ortadan çıkar.
+function origin(){
+  const b=ball.getBoundingClientRect(),o=panel.getBoundingClientRect(),x=b.x+b.width/2-o.x,y=b.y+b.height/2-o.y;
+  const on=y>0&&y<o.height&&x>0&&x<o.width;
+  return{x:on?x:o.width/2,y:on?y:o.height+30,r:on?b.width/2:20,w:o.width,h:o.height};
+}
+function flood(o,open){
+  const R=Math.hypot(o.w,o.h)/2+20,cx=o.w/2,cy=o.h/2;
+  const small={clipPath:`circle(${o.r}px at ${o.x}px ${o.y}px)`},big={clipPath:`circle(${R}px at ${cx}px ${cy}px)`};
+  const s1={transform:`translate(${o.x}px,${o.y}px) scale(${o.r/50}) rotate(0deg)`},s2={transform:`translate(${cx}px,${cy}px) scale(${R/50}) rotate(140deg)`};
+  const t={duration:open?620:480,easing:open?'cubic-bezier(.6,0,.75,.35)':'cubic-bezier(.2,.65,.3,1)'};
+  return Promise.all([play(q('.ga-bg'),open?[small,big]:[big,small],t),play(q('.ga-fly'),open?[s1,s2]:[s2,s1],t),
+    play(q('.ga-fly'),open?[{opacity:1},{opacity:1,offset:.8},{opacity:0}]:[{opacity:0},{opacity:1,offset:.2},{opacity:1}],{duration:t.duration})]);
+}
+async function openPanel(el){
+  panel=el;closing=false;back=document.activeElement;
+  const o=origin();lock(true);
+  history.pushState({...history.state,ghPanel:true},'',location.href);
+  const card=q('.ga-card'),b=q('.ga-ball');card.style.opacity=b.style.opacity=still?1:0;
+  el.style.visibility='visible';
+  await flood(o,true);if(panel!==el||closing)return;
+  play(card,[{opacity:0,transform:'translateY(70px)'},{opacity:1,transform:'none'}],{duration:420,easing:'cubic-bezier(.2,.9,.3,1)'});
+  play(b,[{opacity:1,transform:'translateY(-60vh)',easing:'cubic-bezier(.5,0,.9,.6)'},{transform:'none',offset:.45,easing:'cubic-bezier(.1,.5,.5,1)'},{transform:'translateY(-46px)',offset:.68,easing:'cubic-bezier(.5,0,.9,.5)'},{transform:'none',offset:.86,easing:'ease-out'},{transform:'translateY(-9px)',offset:.93,easing:'ease-in'},{opacity:1,transform:'none'}],{duration:900,delay:180});
+  focusForm();
+}
+// Alan değil kart odaklanır: telefonda klavye açılmaz, boş alandan çıkınca hemen uyarı görünmez.
+function focusForm(){q('.ga-card').focus({preventScroll:true})}
+async function flip(out){
+  if(!panel)return;
+  const t={duration:out?190:340,easing:out?'ease-in':'cubic-bezier(.2,1.3,.4,1)'},P='perspective(1400px) ';
+  if(out){
+    play(q('.ga-ball'),[{opacity:1,transform:'none',easing:'cubic-bezier(.1,.6,.5,1)'},{opacity:1,transform:'translateY(-64px) rotate(180deg)',easing:'cubic-bezier(.5,0,.9,.4)'},{opacity:1,transform:'rotate(360deg)'}],{duration:620});
+    await play(q('.ga-card'),[{opacity:1,transform:P+'rotateY(0)'},{opacity:1,transform:P+'rotateY(90deg)'}],t);
+  }else{
+    q('.ga-scroll').scrollTop=0;
+    await play(q('.ga-card'),[{opacity:1,transform:P+'rotateY(-90deg)'},{opacity:1,transform:P+'rotateY(0)'}],t);
+    // Dönüşüm bırakılırsa tarih seçici gibi açılır kutular yanlış konumlanabilir.
+    q('.ga-card').getAnimations().forEach(a=>a.cancel());q('.ga-card').style.opacity=1;focusForm();
+  }
+}
+// Kapatma her zaman geçmişten geçer; böylece telefonun geri tuşu da yalnızca paneli kapatır.
+function requestClose(){if(panel&&!closing)history.back()}
+async function closePanel(){
+  if(!panel||closing)return;closing=true;const el=panel;
+  play(q('.ga-ball'),[{opacity:1},{opacity:0}],{duration:120});
+  await play(q('.ga-card'),[{opacity:1,transform:'none'},{opacity:0,transform:'translateY(50px)'}],{duration:170,easing:'ease-in'});
+  if(panel!==el)return;
+  await flood(origin(),false);
+  if(panel!==el)return;
+  el.style.visibility='hidden';panel=null;closing=false;lock(false);hv=still?0:12;
+  back?.isConnected&&back.focus({preventScroll:true});
+  dotnet.invokeMethodAsync('PanelClosed');
+}
+let ghost=false; // ileri tuşuyla, paneli kapanmış geçmiş kaydına dönüldü
+const onPop=e=>{
+  const mine=e.state?.ghPanel;
+  if(panel){e.stopImmediatePropagation();closePanel()}
+  else if(mine||(ghost&&location.pathname==='/'))e.stopImmediatePropagation();
+  ghost=!!mine;
+};
+const onKey=e=>{if(e.key==='Escape'&&panel&&!document.querySelector('.mud-popover-open'))requestClose()};
+window.guestPanelPop=onPop;addEventListener('keydown',onKey);
+
+return{toTeam,openPanel,flip,requestClose,dispose(){
+  dead=true;cancelAnimationFrame(raf);cancelAnimationFrame(gliding);ro.disconnect();page.removeEventListener('click',onClick);
+  if(window.guestPanelPop===onPop)delete window.guestPanelPop;
+  removeEventListener('keydown',onKey);
+  panel=null;document.documentElement.style.overflow='';
+}};
 }

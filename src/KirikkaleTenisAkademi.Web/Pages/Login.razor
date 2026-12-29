@@ -1,106 +1,12 @@
 @page "/login"
-@using KirikkaleTenisAkademi.Application.DTOs.Auth
-@inject HttpClient Http
-@inject ILocalStorageService LocalStorage
-@inject AuthenticationStateProvider AuthStateProvider
-@inject NavigationManager Navigation
-@inject ISnackbar Snackbar
 
 <div class="page page-auth">
     <PageTitle>Giriş · Winner Tenis</PageTitle>
     <div class="card">
-        <h1 class="page-title" style="font-size:2rem;">Giriş yap</h1>
-        <p class="page-sub mb-4">Derslerini ve kredini görmek için hesabına giriş yap.</p>
-
-        <EditForm Model="_model" OnValidSubmit="HandleLogin">
-            <div class="form-grid">
-                <MudTextField @bind-Value="_model.Email" Label="E-posta" Variant="Variant.Outlined" InputType="InputType.Email"
-                              Required="true" RequiredError="E-posta adresinizi yazın." autocomplete="email" />
-                <PasswordField @bind-Value="_model.Password" Required="true" RequiredError="Şifrenizi yazın." />
-            </div>
-
-            @if (_error != null)
-            {
-                <div class="note note-warn mt-4" role="alert">
-                    <MudIcon Icon="@Icons.Material.Outlined.ErrorOutline" />
-                    <div>
-                        @_error
-                        @if (_needsConfirmation)
-                        {
-                            <div class="mt-1"><MudLink OnClick="ResendConfirmation" Disabled="_busy">Doğrulama e-postasını yeniden gönder</MudLink></div>
-                        }
-                    </div>
-                </div>
-            }
-
-            <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large" FullWidth="true" Class="mt-5" Disabled="_busy">
-                @(_busy ? "Giriş yapılıyor…" : "Giriş yap")
-            </MudButton>
-        </EditForm>
-
-        <div class="row mt-4" style="justify-content:space-between;">
-            <a href="/forgot-password">Şifremi unuttum</a>
-            <span class="muted">Hesabın yok mu? <a href="/register">Kayıt ol</a></span>
-        </div>
+        <LoginForm ReturnUrl="@ReturnUrl" />
     </div>
 </div>
 
 @code {
     [SupplyParameterFromQuery(Name = "returnUrl")] public string? ReturnUrl { get; set; }
-
-    private readonly LoginDto _model = new();
-    private bool _busy;
-    private string? _error;
-    private bool _needsConfirmation;
-
-    private async Task HandleLogin()
-    {
-        if (string.IsNullOrWhiteSpace(_model.Email) || string.IsNullOrWhiteSpace(_model.Password)) return;
-
-        _busy = true;
-        _error = null;
-        _needsConfirmation = false;
-        try
-        {
-            _model.Email = _model.Email.Trim();
-            var response = await Http.PostAsJsonAsync("api/Auth/login", _model);
-            if (response.IsSuccessStatusCode)
-            {
-                var result = await response.Content.ReadFromJsonAsync<AuthResponse>();
-                await LocalStorage.SetItemAsync("authToken", result!.Token);
-                await AuthStateProvider.GetAuthenticationStateAsync();
-
-                // Yalnızca site içi adreslere dönülür.
-                var target = !string.IsNullOrEmpty(ReturnUrl) && !ReturnUrl.Contains("//") && !ReturnUrl.Contains(':') ? "/" + ReturnUrl.TrimStart('/') : "/";
-                Navigation.NavigateTo(target);
-            }
-            else
-            {
-                _error = await response.ReadErrorAsync();
-                if (_error.StartsWith("Oturumunuz")) _error = "E-posta ya da şifre hatalı.";
-                _needsConfirmation = _error.Contains("doğrula", StringComparison.OrdinalIgnoreCase);
-            }
-        }
-        catch
-        {
-            _error = "Sunucuya ulaşılamadı. Bağlantınızı kontrol edip tekrar deneyin.";
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
-
-    private async Task ResendConfirmation()
-    {
-        _busy = true;
-        try
-        {
-            var response = await Http.PostAsJsonAsync("api/Auth/resend-confirmation", new { Email = _model.Email });
-            if (response.IsSuccessStatusCode) Snackbar.Add(await response.ReadMessageAsync("Doğrulama e-postası gönderildi."), Severity.Success);
-            else Snackbar.Add(await response.ReadErrorAsync(), Severity.Error);
-        }
-        catch { Snackbar.Add("Sunucuya ulaşılamadı.", Severity.Error); }
-        finally { _busy = false; }
-    }
 }

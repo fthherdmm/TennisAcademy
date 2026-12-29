@@ -1,5 +1,6 @@
 @inject HttpClient Http
 @inject IJSRuntime JS
+@inject NavigationManager Navigation
 @implements IAsyncDisposable
 
 <PageTitle>Winner Tenis Akademi · Kırıkkale</PageTitle>
@@ -20,7 +21,7 @@
             <div class="low">
                 <p>Kırıkkale’de eğitmenini seç, saatini ayır, korta çık.</p>
                 <a class="btn go" href="/register">Kayıt ol</a>
-                <a class="btn ghost" href="/coaches">Eğitmenleri gör</a>
+                <button type="button" class="btn ghost" @onclick="GoToCoaches">Eğitmenleri gör</button>
             </div>
         </div>
     </section>
@@ -53,7 +54,7 @@
     {
         <section class="gh-team">
             <div class="in">
-                <h2>Karşında kim var?</h2>
+                <h2 tabindex="-1">Karşında kim var?</h2>
                 <div class="three" style="grid-template-columns:@(_coaches.Count < 3 ? "repeat(auto-fit,minmax(min(100%,240px),1fr))" : null)">
                     @for (var i = 0; i < _coaches.Count; i++)
                     {
@@ -99,6 +100,7 @@
         <div class="in">
             <h2>Sıra sende</h2>
             <a class="btn gh-join" href="/register"><span class="slot"><span class="spot"></span></span>Kayıt ol</a>
+            <p class="have">Zaten hesabın var mı? <a href="/login">Giriş yap</a></p>
             <a class="btn ghost" href="/packets">Paket fiyatlarını gör</a>
         </div>
     </section>
@@ -115,7 +117,36 @@
     </div>
 </div>
 
+@* Kayıt, giriş ve şifre formları sayfadan çıkmadan burada açılır. *@
+@if (_panel != Panel.None)
+{
+    <div class="ga" role="dialog" aria-label="@PanelTitle" @ref="_panelRoot">
+        <div class="ga-bg">
+            <svg viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                <path d="M90 -20V820M1110 -20V820M-20 400H1220M600 400V820" fill="none" stroke="#fff" stroke-width="9" opacity=".5" />
+            </svg>
+        </div>
+        <div class="ga-scroll">
+            <div class="ga-wrap @(_panel == Panel.Register ? "wide" : "")">
+                <div class="ga-ball" aria-hidden="true"><BallIcon /></div>
+                <div class="card ga-card" tabindex="-1">
+                    <button type="button" class="ga-close" aria-label="Kapat" @onclick="RequestClose"><MudIcon Icon="@Icons.Material.Filled.Close" /></button>
+                    @switch (_panel)
+                    {
+                        case Panel.Register: <RegisterForm /> break;
+                        case Panel.Login: <LoginForm /> break;
+                        case Panel.Forgot: <ForgotPasswordForm /> break;
+                    }
+                </div>
+            </div>
+        </div>
+        <div class="ga-fly" aria-hidden="true"><BallIcon /></div>
+    </div>
+}
+
 @code {
+    private enum Panel { None, Register, Login, Forgot }
+
     private static readonly string[] TitleWords = { "Kortta", "yerin", "hazır" };
     private static readonly string[] RacketColors = { "#d7f23f", "#ff8a5c", "#7fc1ff" };
 
@@ -125,6 +156,11 @@
         string.Concat(Enumerable.Range(1, 10).Select(i => $"M30 {28 + i * 18}H210"));
 
     private ElementReference _root;
+    private ElementReference _panelRoot;
+    private Panel _panel;
+    private bool _panelMoving;
+    private IDisposable? _navigationHandler;
+    private DotNetObjectReference<GuestHome>? _self;
     private List<CoachDto> _coaches = new();
     private readonly string _time = TimeOfDay(DateTime.Now.Hour);
     private IJSObjectReference? _module;
@@ -155,15 +191,99 @@
         try
         {
             _module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/guest-home.js");
-            if (!_disposed) _motion = await _module.InvokeAsync<IJSObjectReference>("start", _root);
+            if (!_disposed) _motion = await _module.InvokeAsync<IJSObjectReference>("start", _root, _self = DotNetObjectReference.Create(this));
             if (_disposed) await StopAsync();
+            else _navigationHandler = Navigation.RegisterLocationChangingHandler(OnLocationChanging);
         }
         catch (JSException) { /* Hareket başlamazsa sayfa durağan haliyle kullanılabilir. */ }
+    }
+
+    private string PanelTitle => _panel switch
+    {
+        Panel.Register => "Kayıt ol",
+        Panel.Login => "Giriş yap",
+        _ => "Şifremi unuttum"
+    };
+
+    /// <summary>
+    /// Bu sayfadayken kayıt/giriş bağlantıları (üst ve alt menüdekiler dahil) sayfa değiştirmek yerine paneli açar.
+    /// Hareket modülü yüklenemediyse bağlantılar normal sayfalarına gider.
+    /// </summary>
+    private ValueTask OnLocationChanging(LocationChangingContext context)
+    {
+        var target = Navigation.ToAbsoluteUri(context.TargetLocation);
+        var panel = target.Query.Length > 0 ? Panel.None : target.AbsolutePath switch
+        {
+            "/register" => Panel.Register,
+            "/login" => Panel.Login,
+            "/forgot-password" => Panel.Forgot,
+            _ => Panel.None
+        };
+
+        if (_motion == null) return ValueTask.CompletedTask;
+        if (panel != Panel.None)
+        {
+            context.PreventNavigation();
+            _ = InvokeAsync(() => ShowPanelAsync(panel));
+        }
+        else if (_panel != Panel.None && context.IsNavigationIntercepted && target.AbsolutePath == "/")
+        {
+            context.PreventNavigation();
+            _ = InvokeAsync(RequestClose);
+        }
+        return ValueTask.CompletedTask;
+    }
+
+    private async Task ShowPanelAsync(Panel panel)
+    {
+        if (_motion == null || _panelMoving || _panel == panel) return;
+        _panelMoving = true;
+        try
+        {
+            if (_panel == Panel.None)
+            {
+                _panel = panel;
+                StateHasChanged();
+                await Task.Yield();
+                await _motion.InvokeVoidAsync("openPanel", _panelRoot);
+            }
+            else
+            {
+                await _motion.InvokeVoidAsync("flip", true);
+                if (_panel == Panel.None) return; // dönerken kapatıldı
+                _panel = panel;
+                StateHasChanged();
+                await _motion.InvokeVoidAsync("flip", false);
+            }
+        }
+        catch (JSException) { }
+        finally { _panelMoving = false; }
+    }
+
+    private async Task RequestClose()
+    {
+        if (_motion != null && !_panelMoving) await _motion.InvokeVoidAsync("requestClose");
+    }
+
+    /// <summary>Kapanış hareketi bitince tarayıcıdan çağrılır (düğme, Esc ya da geri tuşu).</summary>
+    [JSInvokable]
+    public void PanelClosed()
+    {
+        _panel = Panel.None;
+        StateHasChanged();
+    }
+
+    private async Task GoToCoaches()
+    {
+        // Eğitmen bölümü yoksa (liste boş ya da alınamadı) eğitmenler sayfasına gidilir.
+        if (_coaches.Count == 0 || _motion == null) Navigation.NavigateTo("/coaches");
+        else await _motion.InvokeVoidAsync("toTeam");
     }
 
     public async ValueTask DisposeAsync()
     {
         _disposed = true;
+        _navigationHandler?.Dispose();
         await StopAsync();
     }
 
@@ -178,5 +298,7 @@
         catch (JSDisconnectedException) { }
         _motion = null;
         _module = null;
+        _self?.Dispose();
+        _self = null;
     }
 }
