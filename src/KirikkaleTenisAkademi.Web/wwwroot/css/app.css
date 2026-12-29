@@ -34,6 +34,8 @@
     --appbar-h: 64px;
     --bottomnav-h: 64px;
 }
+/* MudBlazor üst çubuğu telefonda 56px. */
+@media (max-width: 599px) { :root { --appbar-h: 56px; } }
 
 html, body {
     font-family: var(--font-body);
@@ -266,25 +268,7 @@ a { color: var(--c-primary-600); }
     .mud-dialog-container .mud-dialog { margin: 12px; max-height: calc(100% - 24px); width: calc(100% - 24px); }
 }
 
-/* ---------- Ana sayfa: kahraman alanı ---------- */
-.hero {
-    position: relative; overflow: hidden; color: #fff;
-    background: var(--c-primary);
-    margin-top: calc(-1 * var(--appbar-h)); padding: calc(var(--appbar-h) + 48px) 16px 64px;
-}
-.hero-court { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .16; pointer-events: none; }
-.hero-inner { position: relative; max-width: 1120px; margin: 0 auto; }
-.hero-title { font-family: var(--font-display); font-weight: 700; text-transform: uppercase; font-size: clamp(2.6rem, 9vw, 5.2rem); line-height: .95; letter-spacing: .005em; margin: 12px 0 16px; max-width: 14ch; }
-.hero-title em { font-style: normal; color: var(--c-ball); }
-.hero-lead { font-size: clamp(1.05rem, 2.4vw, 1.3rem); max-width: 46ch; color: rgba(255, 255, 255, .9); margin: 0 0 28px; }
-.hero .eyebrow { color: var(--c-ball); }
-.hero-actions { display: flex; flex-wrap: wrap; gap: 12px; }
-.btn-ball.mud-button-root { background: var(--c-ball); color: var(--c-ink); }
-.btn-ball.mud-button-root:hover { background: #E4F86A; }
-.btn-ghost.mud-button-root { border: 2px solid rgba(255, 255, 255, .7); color: #fff; }
-.btn-ghost.mud-button-root:hover { background: rgba(255, 255, 255, .12); border-color: #fff; }
-@media (min-width: 960px) { .hero { padding: calc(var(--appbar-h) + 88px) 24px 104px; } }
-
+/* ---------- Adımlar ---------- */
 .steps { counter-reset: step; }
 .step { position: relative; padding-left: 64px; }
 .step::before {
@@ -295,8 +279,6 @@ a { color: var(--c-primary-600); }
     display: flex; align-items: center; justify-content: center;
 }
 
-.band { background: var(--c-surface); border-top: 1px solid var(--c-line); border-bottom: 1px solid var(--c-line); }
-.site-footer { padding: 28px 16px 40px; text-align: center; color: var(--c-muted); font-size: .9rem; }
 
 /* ---------- Paket kartı ---------- */
 .packet { display: flex; flex-direction: column; gap: 12px; height: 100%; position: relative; }

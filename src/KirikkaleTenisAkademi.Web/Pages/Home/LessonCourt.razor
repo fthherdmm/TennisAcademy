@@ -1,0 +1,72 @@
+@* Kuşbakışı kort: özel derste iki, grup dersinde beş kişi. *@
+<svg viewBox="0 0 470 250" aria-hidden="true">
+@if (Group)
+{
+<g>
+    <g fill="none" stroke="#fff" stroke-width="5">
+    <path d="M5 5H465V245H5ZM5 35H465M5 215H465M105 35V215M365 35V215M105 125H365"></path></g>
+    <path d="M235 -4V254" stroke="#fff" stroke-width="3" stroke-dasharray="5 4"></path>
+    <g class="pl">
+    <ellipse cx="69" cy="145" rx="19" ry="9" fill="#0004"></ellipse>
+    <path d="M73 121l16 -17" stroke="#fff" stroke-width="5"></path>
+    <ellipse cx="95" cy="97" rx="9" ry="12" transform="rotate(42 95 97)" fill="#ffffff44" stroke="#fff" stroke-width="3.5"></ellipse>
+    <ellipse cx="62" cy="130" rx="20" ry="14" fill="#d7f23f"></ellipse>
+    <circle cx="62" cy="130" r="10" fill="#3b1d10"></circle>
+    <path d="M52 130a10 10 0 0 1 20 0z" fill="#fff"></path></g>
+    <g class="pl">
+    <ellipse cx="329" cy="97" rx="19" ry="9" fill="#0004"></ellipse>
+    <path d="M333 73l16 -17" stroke="#fff" stroke-width="5"></path>
+    <ellipse cx="355" cy="49" rx="9" ry="12" transform="rotate(42 355 49)" fill="#ffffff44" stroke="#fff" stroke-width="3.5"></ellipse>
+    <ellipse cx="322" cy="82" rx="20" ry="14" fill="#ff8a5c"></ellipse>
+    <circle cx="322" cy="82" r="10" fill="#3b1d10"></circle>
+    <path d="M312 82a10 10 0 0 1 20 0z" fill="#fff"></path></g>
+    <g class="pl">
+    <ellipse cx="412" cy="87" rx="19" ry="9" fill="#0004"></ellipse>
+    <path d="M416 63l16 -17" stroke="#fff" stroke-width="5"></path>
+    <ellipse cx="438" cy="39" rx="9" ry="12" transform="rotate(42 438 39)" fill="#ffffff44" stroke="#fff" stroke-width="3.5"></ellipse>
+    <ellipse cx="405" cy="72" rx="20" ry="14" fill="#fff8ee"></ellipse>
+    <circle cx="405" cy="72" r="10" fill="#3b1d10"></circle>
+    <path d="M395 72a10 10 0 0 1 20 0z" fill="#fff"></path></g>
+    <g class="pl">
+    <ellipse cx="402" cy="165" rx="19" ry="9" fill="#0004"></ellipse>
+    <path d="M406 141l16 -17" stroke="#fff" stroke-width="5"></path>
+    <ellipse cx="428" cy="117" rx="9" ry="12" transform="rotate(42 428 117)" fill="#ffffff44" stroke="#fff" stroke-width="3.5"></ellipse>
+    <ellipse cx="395" cy="150" rx="20" ry="14" fill="#ffd98a"></ellipse>
+    <circle cx="395" cy="150" r="10" fill="#3b1d10"></circle>
+    <path d="M385 150a10 10 0 0 1 20 0z" fill="#fff"></path></g>
+    <g class="pl">
+    <ellipse cx="325" cy="207" rx="19" ry="9" fill="#0004"></ellipse>
+    <path d="M329 183l16 -17" stroke="#fff" stroke-width="5"></path>
+    <ellipse cx="351" cy="159" rx="9" ry="12" transform="rotate(42 351 159)" fill="#ffffff44" stroke="#fff" stroke-width="3.5"></ellipse>
+    <ellipse cx="318" cy="192" rx="20" ry="14" fill="#a5e6c0"></ellipse>
+    <circle cx="318" cy="192" r="10" fill="#3b1d10"></circle>
+    <path d="M308 192a10 10 0 0 1 20 0z" fill="#fff"></path></g>
+</g>
+}
+else
+{
+<g>
+    <g fill="none" stroke="#fff" stroke-width="5">
+    <path d="M5 5H465V245H5ZM5 35H465M5 215H465M105 35V215M365 35V215M105 125H365"></path></g>
+    <path d="M235 -4V254" stroke="#fff" stroke-width="3" stroke-dasharray="5 4"></path>
+    <g class="pl">
+    <ellipse cx="69" cy="111" rx="19" ry="9" fill="#0004"></ellipse>
+    <path d="M73 87l16 -17" stroke="#fff" stroke-width="5"></path>
+    <ellipse cx="95" cy="63" rx="9" ry="12" transform="rotate(42 95 63)" fill="#ffffff44" stroke="#fff" stroke-width="3.5"></ellipse>
+    <ellipse cx="62" cy="96" rx="20" ry="14" fill="#d7f23f"></ellipse>
+    <circle cx="62" cy="96" r="10" fill="#3b1d10"></circle>
+    <path d="M52 96a10 10 0 0 1 20 0z" fill="#fff"></path></g>
+    <g class="pl">
+    <ellipse cx="409" cy="181" rx="19" ry="9" fill="#0004"></ellipse>
+    <path d="M413 157l16 -17" stroke="#fff" stroke-width="5"></path>
+    <ellipse cx="435" cy="133" rx="9" ry="12" transform="rotate(42 435 133)" fill="#ffffff44" stroke="#fff" stroke-width="3.5"></ellipse>
+    <ellipse cx="402" cy="166" rx="20" ry="14" fill="#fff8ee"></ellipse>
+    <circle cx="402" cy="166" r="10" fill="#3b1d10"></circle>
+    <path d="M392 166a10 10 0 0 1 20 0z" fill="#fff"></path></g>
+</g>
+}
+</svg>
+
+@code {
+    [Parameter] public bool Group { get; set; }
+}

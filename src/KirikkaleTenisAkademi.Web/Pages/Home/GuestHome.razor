@@ -1,112 +1,182 @@
 @inject HttpClient Http
+@inject IJSRuntime JS
+@implements IAsyncDisposable
 
 <PageTitle>Winner Tenis Akademi · Kırıkkale</PageTitle>
 
-<section class="hero">
-    <svg class="hero-court" viewBox="0 0 1200 600" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-        <g fill="none" stroke="#fff" stroke-width="5">
-            <rect x="140" y="70" width="920" height="460" />
-            <line x1="140" y1="128" x2="1060" y2="128" />
-            <line x1="140" y1="472" x2="1060" y2="472" />
-            <line x1="360" y1="128" x2="360" y2="472" />
-            <line x1="840" y1="128" x2="840" y2="472" />
-            <line x1="360" y1="300" x2="840" y2="300" />
-            <line x1="600" y1="40" x2="600" y2="560" stroke-width="8" />
-        </g>
-    </svg>
-    <div class="hero-inner">
-        <div class="eyebrow">Kırıkkale Winner Tenis Akademi</div>
-        <h1 class="hero-title">Kortta yerin <em>hazır.</em></h1>
-        <p class="hero-lead">Eğitmenini seç, sana uyan saati ayır. Özel ve grup derslerini, kalan kredini tek yerden takip et.</p>
-        <div class="hero-actions">
-            <MudButton Href="/coaches" Size="Size.Large" Class="btn-ball">Eğitmenleri gör</MudButton>
-            <MudButton Href="/register" Size="Size.Large" Class="btn-ghost">Kayıt ol</MudButton>
-        </div>
-    </div>
-</section>
+@* "spot" sınıflı her öğe topun bir durağıdır; sırası sayfadaki sırasıdır (js/guest-home.js). *@
+<div class="gh" data-time="@_time" @ref="_root">
 
-<section class="band">
-    <div class="page">
-        <div class="eyebrow">Nasıl çalışır</div>
-        <h2 class="section-title">Üç adımda korttasın</h2>
-        <div class="grid grid-3 steps mt-4">
-            <div class="step">
-                <div class="card-title">Hesabını oluştur</div>
-                <p class="muted">Birkaç bilgiyle kayıt ol, e-postanı doğrula.</p>
-            </div>
-            <div class="step">
-                <div class="card-title">Paketini akademiden al</div>
-                <p class="muted">Ödemeyi eğitmenine yaparsın; eğitmenin ders kredini hesabına yükler.</p>
-            </div>
-            <div class="step">
-                <div class="card-title">Saatini seç</div>
-                <p class="muted">Eğitmeninin takviminden uygun saati ayır. Dersin anında onaylanır.</p>
+    <section class="gh-hero">
+        <div class="gh-sun"></div>
+        <GuestCourt />
+        <div class="in txt">
+            <h1 aria-label="Kortta yerin hazır.">
+                @foreach (var word in TitleWords)
+                {
+                    <span class="w" aria-hidden="true">@foreach (var letter in word) {<i>@letter</i>}@if (word == TitleWords[^1]) {<span class="gh-dot spot"></span>}</span>@(" ")
+                }
+            </h1>
+            <div class="low">
+                <p>Kırıkkale’de eğitmenini seç, saatini ayır, korta çık.</p>
+                <a class="btn go" href="/register">Kayıt ol</a>
+                <a class="btn ghost" href="/coaches">Eğitmenleri gör</a>
             </div>
         </div>
-    </div>
-</section>
+    </section>
 
-<div class="page">
-    <div class="page-head">
-        <div>
-            <div class="eyebrow">Ekip</div>
-            <h2 class="section-title" style="margin:0;">Eğitmenlerimiz</h2>
+    <section class="gh-steps">
+        <svg class="lines" viewBox="0 0 1200 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+            <path d="M-40 390H1240M600 390V960M90 -20V960M1110 -20V960" fill="none" stroke="#fff8ee" stroke-width="9" opacity=".22" />
+        </svg>
+        <div class="in">
+            <h2>Üç sekişte korttasın</h2>
+            <div class="three">
+                <div><span class="spot"></span><h3>Hesabını aç</h3><p>Birkaç bilgiyle kayıt ol, e-postanı doğrula.</p></div>
+                <div><span class="spot"></span><h3>Paketini al</h3><p>Ödemeyi akademide eğitmenine yap, kredin hesabına yüklensin.</p></div>
+                <div><span class="spot"></span><h3>Saatini seç</h3><p>Takvimden uygun saate dokun. Dersin anında onaylanır.</p></div>
+            </div>
         </div>
-        <MudButton Href="/coaches" Variant="Variant.Text" Color="Color.Primary" EndIcon="@Icons.Material.Filled.ArrowForward">Tümünü gör</MudButton>
-    </div>
+    </section>
 
-    @if (_coaches == null)
+    <section class="gh-net" aria-hidden="true">
+        <svg>
+            <defs><pattern id="gh-mesh" width="16" height="16" patternUnits="userSpaceOnUse"><path d="M0 0H16M0 0V16" stroke="#07130c" stroke-width="2.4" fill="none" /></pattern></defs>
+            <rect y="8" width="100%" height="120" fill="#0c1f14" opacity=".3" />
+            <rect y="8" width="100%" height="120" fill="url(#gh-mesh)" />
+            <path class="gh-tape" fill="none" stroke="#fff8ee" stroke-width="15" />
+        </svg>
+        <span class="spot"></span>
+    </section>
+
+    @if (_coaches.Count > 0)
     {
-        <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
-    }
-    else if (_coaches.Any())
-    {
-        <div class="grid grid-3">
-            @foreach (var coach in _coaches.Take(3))
-            {
-                <a class="card card-link" href="/coaches">
-                    <div class="row">
-                        <CoachAvatar Name="@($"{coach.FirstName} {coach.LastName}")" ImageUrl="@coach.ImageUrl" Class="avatar-lg" />
-                        <div class="grow">
-                            <div class="card-title">@coach.FirstName @coach.LastName</div>
-                            <div class="muted">@coach.Specialty</div>
-                        </div>
-                    </div>
-                </a>
-            }
-        </div>
+        <section class="gh-team">
+            <div class="in">
+                <h2>Karşında kim var?</h2>
+                <div class="three" style="grid-template-columns:@(_coaches.Count < 3 ? "repeat(auto-fit,minmax(min(100%,240px),1fr))" : null)">
+                    @for (var i = 0; i < _coaches.Count; i++)
+                    {
+                        var coach = _coaches[i];
+                        var color = RacketColors[i % RacketColors.Length];
+                        var clip = $"gh-racket-{i}";
+                        <a class="coach" href="/coaches" @key="coach.Id">
+                            <div class="racket @(HasPhoto(coach) ? "photo" : "")">
+                                <svg viewBox="0 0 240 390" aria-hidden="true">
+                                    <defs><clipPath id="@clip"><ellipse cx="120" cy="126" rx="84" ry="106" /></clipPath></defs>
+                                    <path d="M68 214Q108 262 110 292M172 214Q132 262 130 292" stroke="@color" stroke-width="13" fill="none" />
+                                    <rect x="106" y="284" width="28" height="98" rx="8" fill="#0a2614" />
+                                    <path d="M106 304l28 -8M106 324l28 -8M106 344l28 -8M106 364l28 -8" stroke="#3a6b4a" stroke-width="3" />
+                                    <ellipse cx="120" cy="126" rx="84" ry="106" fill="#0c3a1f" />
+                                    <g clip-path="url(#@clip)">
+                                        <path d="@Strings" stroke="#fff8ee" stroke-width="1.6" opacity=".75" />
+                                        @if (HasPhoto(coach))
+                                        {
+                                            <image href="@coach.ImageUrl" x="36" y="20" width="168" height="212" preserveAspectRatio="xMidYMid slice" />
+                                        }
+                                    </g>
+                                    <ellipse cx="120" cy="126" rx="89" ry="111" fill="none" stroke="@color" stroke-width="13" />
+                                </svg>
+                                <span class="spot"></span>
+                            </div>
+                            <h3>@coach.FirstName @coach.LastName</h3>
+                            <p>@coach.Specialty</p>
+                        </a>
+                    }
+                </div>
+                <div class="all"><a class="btn ghost" href="/coaches">Tüm eğitmenler</a></div>
+            </div>
+        </section>
     }
 
-    <div class="grid grid-2 mt-section">
-        <div class="card">
-            <span class="pill"><MudIcon Icon="@Icons.Material.Filled.Person" />Özel ders</span>
-            <div class="card-title mt-3">Birebir çalışma</div>
-            <p class="muted">Eğitmeninle bire bir, kendi hızında. Her ders bir özel ders kredisi kullanır.</p>
-        </div>
-        <div class="card">
-            <span class="pill pill-group"><MudIcon Icon="@Icons.Material.Filled.Groups" />Grup dersi</span>
-            <div class="card-title mt-3">Kendi grubunla</div>
-            <p class="muted">Arkadaşlarınla aynı saatte çalış. Her ders bir grup dersi kredisi kullanır.</p>
-        </div>
-    </div>
+    <section class="gh-types">
+        <article><div class="pic"><LessonCourt /><span class="spot"></span></div><h2>Özel ders</h2><p>Kort ikinizin. Eğitmeninle birebir, kendi hızında.</p></article>
+        <article><div class="pic"><LessonCourt Group="true" /><span class="spot"></span></div><h2>Grup dersi</h2><p>Kendi grubunu topla, aynı saatte birlikte çalışın.</p></article>
+    </section>
 
-    <div class="card mt-section row" style="justify-content:space-between;">
-        <div class="grow">
-            <div class="card-title">Paket fiyatlarını merak mı ediyorsun?</div>
-            <div class="muted">Güncel özel ve grup dersi paketlerini incele.</div>
+    <section class="gh-end">
+        <div class="gh-flood"></div>
+        <div class="in">
+            <h2>Sıra sende</h2>
+            <a class="btn gh-join" href="/register"><span class="slot"><span class="spot"></span></span>Kayıt ol</a>
+            <a class="btn ghost" href="/packets">Paket fiyatlarını gör</a>
         </div>
-        <MudButton Href="/packets" Variant="Variant.Filled" Color="Color.Primary">Paketleri incele</MudButton>
+    </section>
+
+    <footer><div class="in"><span>© @DateTime.Now.Year Winner Tenis Akademi</span><span>Kırıkkale</span></div></footer>
+
+    <div class="gh-shadow" style="visibility:hidden" aria-hidden="true"></div>
+    <div class="gh-ball" style="visibility:hidden" aria-hidden="true">
+        <svg viewBox="0 0 100 100">
+            <defs><radialGradient id="gh-ball-fill" cx=".36" cy=".3" r=".8"><stop offset="0" stop-color="#f3ff8f" /><stop offset=".5" stop-color="#d7f23f" /><stop offset="1" stop-color="#93ad16" /></radialGradient></defs>
+            <circle cx="50" cy="50" r="50" fill="url(#gh-ball-fill)" />
+            <g class="gh-seam" fill="none" stroke="#fffff2" stroke-width="6"><path d="M17 13C44 32 44 68 17 87" /><path d="M83 13C56 32 56 68 83 87" /></g>
+        </svg>
     </div>
 </div>
 
-<footer class="site-footer">© @DateTime.Now.Year Winner Tenis Akademi · Kırıkkale</footer>
-
 @code {
-    private List<CoachDto>? _coaches;
+    private static readonly string[] TitleWords = { "Kortta", "yerin", "hazır" };
+    private static readonly string[] RacketColors = { "#d7f23f", "#ff8a5c", "#7fc1ff" };
+
+    // Raket telleri: 8 dikey, 10 yatay.
+    private static readonly string Strings =
+        string.Concat(Enumerable.Range(1, 8).Select(i => FormattableString.Invariant($"M{40 + i * 17.7:0.#} 30V230"))) +
+        string.Concat(Enumerable.Range(1, 10).Select(i => $"M30 {28 + i * 18}H210"));
+
+    private ElementReference _root;
+    private List<CoachDto> _coaches = new();
+    private readonly string _time = TimeOfDay(DateTime.Now.Hour);
+    private IJSObjectReference? _module;
+    private IJSObjectReference? _motion;
+    private bool _disposed;
+
+    /// <summary>Girişteki kortun ışığı ziyaretçinin saatine göre değişir.</summary>
+    private static string TimeOfDay(int hour) => hour switch
+    {
+        >= 6 and < 11 => "sabah",
+        >= 11 and < 16 => "ogle",
+        >= 16 and < 20 => "aksam",
+        _ => "gece"
+    };
+
+    private static bool HasPhoto(CoachDto coach) =>
+        !string.IsNullOrWhiteSpace(coach.ImageUrl) && !coach.ImageUrl.Contains("mudblazor.com/images");
 
     protected override async Task OnInitializedAsync()
     {
-        try { _coaches = await Http.GetFromJsonAsync<List<CoachDto>>("api/Coaches") ?? new(); }
-        catch { _coaches = new(); }
+        try { _coaches = (await Http.GetFromJsonAsync<List<CoachDto>>("api/Coaches") ?? new()).Take(3).ToList(); }
+        catch { /* Liste alınamazsa eğitmen bölümü gösterilmez. */ }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            _module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/guest-home.js");
+            if (!_disposed) _motion = await _module.InvokeAsync<IJSObjectReference>("start", _root);
+            if (_disposed) await StopAsync();
+        }
+        catch (JSException) { /* Hareket başlamazsa sayfa durağan haliyle kullanılabilir. */ }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        await StopAsync();
+    }
+
+    private async Task StopAsync()
+    {
+        try
+        {
+            if (_motion != null) { await _motion.InvokeVoidAsync("dispose"); await _motion.DisposeAsync(); }
+            if (_module != null) await _module.DisposeAsync();
+        }
+        catch (JSException) { }
+        catch (JSDisconnectedException) { }
+        _motion = null;
+        _module = null;
     }
 }

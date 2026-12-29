@@ -1,0 +1,108 @@
+/* Misafir ana sayfası: topu takip eden tanıtım. Hareket js/guest-home.js içinde.
+   Bütün kurallar .gh altında; uygulamanın geri kalanını etkilemez. */
+.gh {
+    --green: #14532d; --deep: #0c3a1f; --clay: #b4471f; --clay2: #9c3a17; --ball: #d7f23f; --blue: #0b5cad; --chalk: #fff8ee;
+    position: relative; overflow: clip; background: var(--deep); color: var(--chalk); font-size: 17px; line-height: 1.55;
+}
+.gh *, .gh ::before { box-sizing: border-box; min-width: 0; }
+.gh h1, .gh h2, .gh h3 { font-family: var(--font-display); font-weight: 800; text-transform: uppercase; margin: 0; line-height: .95; text-wrap: balance; }
+.gh h2 { font-size: clamp(44px, 7.4vw, 104px); }
+.gh h3 { font-size: clamp(28px, 3vw, 40px); line-height: 1; }
+.gh p { margin: 0; max-width: 34ch; }
+.gh a { color: inherit; text-decoration: none; }
+.gh :focus-visible { outline: 3px solid var(--ball); outline-offset: 3px; }
+.gh .in {width:min(1240px,100% - 40px);margin-inline:auto;position:relative}
+.gh section {position:relative}
+.gh .btn {display:inline-flex;align-items:center;justify-content:center;min-height:52px;padding:0 26px;border-radius:99px;font-weight:600;text-decoration:none;border:2px solid transparent;font-size:17px;font-family:inherit;cursor:pointer}
+.gh .spot {display:block;width:42px;height:42px;position:relative;flex:none}
+.gh .spot::before {content:"";position:absolute;left:-6px;right:-6px;top:72%;height:16px;border-radius:50%;background:#5a1c06;opacity:0;transform:scale(.3);transition:opacity .3s,transform .3s}
+.gh .spot.on::before {opacity:.38;transform:none}
+
+/* giriş */
+.gh .gh-hero {height:calc(100svh - var(--appbar-h));min-height:560px;max-height:1000px;color:var(--ink);background:linear-gradient(var(--s1),var(--s2) 46%,var(--s3) 62%);overflow:hidden;transition:color .6s}
+.gh {--s1:#155a94;--s2:#2a7cb8;--s3:#b5dcee;--ink:#fff;--hill:#3f7f6b;--hill2:#2c6247;--ground:#b4471f;--court:#c9572a;--sunx:78%;--suny:15%;--sun:#fff6c9;--lamp:#dfe8e6;--beam:0}
+.gh[data-time=sabah] {--s1:#f7cf9a;--s2:#fbe5c2;--s3:#fff4dc;--ink:#12351f;--hill:#a9c3a0;--hill2:#6f9d78;--ground:#bd5a30;--court:#d56f41;--sunx:84%;--suny:40%;--sun:#fff}
+.gh[data-time=aksam] {--s1:#46204c;--s2:#a5393c;--s3:#f7a04f;--ink:#fff;--hill:#6d2f45;--hill2:#3a2036;--ground:#8f3417;--court:#a94620;--sunx:72%;--suny:47%;--sun:#ffd98a;--beam:.25}
+.gh[data-time=gece] {--s1:#071a22;--s2:#0f3135;--s3:#1f5550;--ink:#fff;--hill:#12403d;--hill2:#0a2a28;--ground:#84331a;--court:#b04f29;--sunx:82%;--suny:16%;--sun:#e9f0dd;--lamp:#fffce0;--beam:.75}
+.gh .gh-sun {position:absolute;left:var(--sunx);top:var(--suny);width:clamp(54px,8vw,110px);aspect-ratio:1;border-radius:50%;background:var(--sun);transition:left 1s,top 1s}
+.gh .gh-scene {position:absolute;inset:auto 0 0;width:100%;height:43%;display:block;overflow:visible}
+.gh .gh-hero .txt {padding-top:clamp(26px,6svh,70px);z-index:2}
+.gh h1 {font-size:clamp(68px,min(14.2vw,21.5svh),220px);line-height:.93;letter-spacing:-.012em}
+.gh h1 .w {display:inline-block;white-space:nowrap}
+.gh h1 i {font-style:normal;display:inline-block}
+.gh .gh-dot {display:inline-block;width:.17em;height:.17em;margin-left:.05em}
+.gh .gh-dot::before {display:none}
+.gh .low {display:flex;flex-wrap:wrap;gap:18px 32px;align-items:center;margin-top:clamp(16px,2.6svh,28px)}
+.gh .low p {font-size:clamp(17px,1.5vw,21px);font-weight:500;max-width:46ch;text-wrap:balance}
+.gh .go {background:var(--ball);color:#12351f}
+.gh .ghost {border-color:currentColor}
+.gh .gh-hero .ghost {background:var(--chalk);border-color:transparent;color:#12351f}
+
+/* toprak */
+.gh .gh-steps {background:var(--clay);padding:clamp(90px,14vh,170px) 0 clamp(150px,22vh,240px);overflow:hidden}
+.gh .gh-steps .lines {position:absolute;inset:0;width:100%;height:100%}
+.gh .three {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:40px clamp(28px,5vw,80px);margin-top:clamp(70px,13vh,130px)}
+.gh .three .spot {margin-bottom:26px}
+.gh .three h3 {margin-bottom:10px;transform-origin:0 100%}
+.gh .hop {animation:gh-hop .55s cubic-bezier(.3,1.6,.5,1)}
+@keyframes gh-hop{30%{transform:translateY(12px) scaleY(.86)}65%{transform:translateY(-6px)}}
+
+/* file */
+.gh .gh-net {height:128px;margin-top:-128px;z-index:1}
+.gh .gh-net svg {position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.gh .gh-net .spot {position:absolute;left:50%;top:-34px;margin-left:-21px}
+.gh .gh-net .spot::before {display:none}
+
+/* eğitmenler */
+.gh .gh-team {background:var(--green);padding:clamp(90px,14vh,160px) 0}
+.gh .gh-team .three {margin-top:clamp(50px,9vh,90px)}
+.gh .coach {text-align:center}.gh .coach p {margin-inline:auto;color:#d5e6d9}
+.gh .racket {position:relative;width:min(100%,250px);margin:0 auto 18px;transform-origin:50% 100%}
+.gh .racket svg {display:block;width:100%}
+.gh .racket .spot {position:absolute;left:50%;top:32%;margin:-21px 0 0 -21px}.gh .racket .spot::before {display:none}
+.gh .racket.photo .spot {top:4%}
+.gh .swing {animation:gh-swing .6s cubic-bezier(.3,1.5,.5,1)}
+@keyframes gh-swing{25%{transform:rotate(-9deg) scale(.96)}60%{transform:rotate(4deg)}}
+
+/* iki ders */
+.gh .gh-types {display:grid;grid-template-columns:1fr 1fr;color:#fff}
+.gh .gh-types article {padding:clamp(56px,9vh,110px) max(20px,calc((100vw - 1240px)/2)) clamp(56px,9vh,110px) clamp(20px,5vw,70px);background:var(--blue);position:relative;overflow:hidden}
+.gh .gh-types article:first-child {background:var(--clay2);padding-inline:max(20px,calc((100vw - 1240px)/2)) clamp(20px,5vw,70px)}
+.gh .gh-types svg {display:block;width:100%;max-width:470px;margin-bottom:28px}
+.gh .gh-types h2 {font-size:clamp(40px,5.4vw,76px);margin-bottom:12px}
+.gh .gh-types .pic {position:relative}.gh .gh-types .spot {position:absolute;left:min(50%,235px);top:42%;margin-left:-21px}
+.gh .pl {transition:transform .5s cubic-bezier(.3,1.6,.5,1)}.gh .hit .pl {transform:translateY(-7px)}
+
+/* son */
+.gh .gh-end {padding:clamp(120px,22vh,230px) 0 clamp(90px,14vh,150px);text-align:center;overflow:hidden;transition:color .35s .1s;background:var(--deep)}
+.gh .gh-flood {position:absolute;width:20px;height:20px;border-radius:50%;background:var(--ball);transform:scale(0);transition:transform .8s cubic-bezier(.5,0,.2,1)}
+.gh .gh-end h2 {font-size:clamp(58px,12vw,180px);line-height:.86}
+.gh .gh-end .in {display:grid;justify-items:center;gap:26px}
+.gh .gh-join {min-height:76px;padding:0 34px 0 16px;gap:16px;font-size:22px;background:var(--chalk);color:var(--deep);transition:background .35s .1s,color .35s .1s}
+.gh .gh-join .slot {width:46px;height:46px;border-radius:50%;background:#0c3a1f2e;display:grid;place-items:center}.gh .gh-join .spot::before {display:none}
+.gh .won {color:var(--deep)}.gh .won .gh-join {background:var(--deep);color:#fff}
+.gh footer {background:var(--deep);padding:26px 0;font-size:15px}
+.gh .all {text-align:center;margin-top:clamp(40px,7vh,72px)}
+.gh footer .in {display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between}
+
+/* top */
+.gh .gh-shadow,.gh .gh-ball {position:absolute;left:0;top:0;width:100px;height:100px;margin:-50px 0 0 -50px;pointer-events:none;z-index:8;will-change:transform}
+.gh .gh-shadow {z-index:7;border-radius:50%;background:#14080255}
+.gh .gh-ball svg {display:block;width:100%;height:100%;overflow:visible}
+.gh .d {position:absolute;z-index:7;width:9px;height:9px;border-radius:50%;pointer-events:none}
+
+@media(max-width:760px){
+ .gh .three {grid-template-columns:minmax(0,1fr);gap:64px}
+ .gh .gh-steps .three>div {display:grid;grid-template-columns:42px 1fr;column-gap:22px}
+.gh .gh-steps .three p {grid-column:2}
+.gh .gh-steps .three .spot {margin:0}
+ .gh .gh-types {grid-template-columns:minmax(0,1fr)}
+.gh .gh-types article,.gh .gh-types article:first-child {padding-inline:20px}
+ .gh .racket {width:200px}
+ .gh .gh-hero {height:calc(100svh - var(--appbar-h) - var(--bottomnav-h));min-height:510px}
+ .gh .gh-scene {height:38%}
+ .gh .low {gap:14px 10px}.gh .low p {flex-basis:100%}.gh .low .btn {padding:0 20px}
+ .gh h1 {font-size:clamp(56px,min(24vw,13svh),140px)}
+}
+@media(max-width:959px){.gh footer {padding-bottom:calc(26px + var(--bottomnav-h) + env(safe-area-inset-bottom))}}
+@media(prefers-reduced-motion:reduce){.gh *,.gh ::before {animation:none!important;transition:none!important}}
